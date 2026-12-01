@@ -75,6 +75,14 @@
     force: true
   become: true
 
+- name: Configurar Claude Code em tmux persistente e aliases cl, clc e clr
+  ansible.builtin.include_tasks:
+    file: claude-tmux.yml
+    apply:
+      tags: [claude_tmux]
+  tags: [claude_tmux]
+  when: terminal_configure_claude_tmux | bool
+
 - name: Configurar integracoes globais RTK para agentes de IA
   ansible.builtin.include_tasks:
     file: rtk-agents.yml

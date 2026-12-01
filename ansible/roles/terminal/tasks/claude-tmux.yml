@@ -1,0 +1,57 @@
+---
+# Claude Code em sessao tmux persistente: claude-tmux nesta estacao e, quando
+# terminal_claude_remote_ssh_alias estiver definido, claude-lab para abrir o Claude
+# no host remoto pelo SSH. Os aliases cl, clc e clr apontam para o modo escolhido.
+- name: Criar diretorio de binarios do usuario para o Claude em tmux
+  ansible.builtin.file:
+    path: "{{ ubuntu_desktop_home }}/.local/bin"
+    state: directory
+    owner: "{{ ubuntu_desktop_user }}"
+    group: "{{ ubuntu_desktop_group | default(ubuntu_desktop_user) }}"
+    mode: '0755'
+
+- name: Instalar claude-tmux na estacao
+  ansible.builtin.template:
+    src: claude-tmux.sh.j2
+    dest: "{{ ubuntu_desktop_home }}/.local/bin/claude-tmux"
+    owner: "{{ ubuntu_desktop_user }}"
+    group: "{{ ubuntu_desktop_group | default(ubuntu_desktop_user) }}"
+    mode: '0750'
+
+- name: Instalar claude-lab para o host remoto
+  ansible.builtin.template:
+    src: claude-lab.sh.j2
+    dest: "{{ ubuntu_desktop_home }}/.local/bin/claude-lab"
+    owner: "{{ ubuntu_desktop_user }}"
+    group: "{{ ubuntu_desktop_group | default(ubuntu_desktop_user) }}"
+    mode: '0750'
+  when: terminal_claude_remote_ssh_alias | length > 0
+
+- name: Remover claude-lab quando o modo remoto estiver desligado
+  ansible.builtin.file:
+    path: "{{ ubuntu_desktop_home }}/.local/bin/claude-lab"
+    state: absent
+  when: terminal_claude_remote_ssh_alias | length == 0
+
+- name: Definir comando dos aliases do Claude
+  ansible.builtin.set_fact:
+    terminal_claude_alias_command: >-
+      {{ ubuntu_desktop_home ~ '/.local/bin/' ~
+         ('claude-lab' if terminal_claude_remote_ssh_alias | length > 0 else 'claude-tmux') }}
+
+- name: Configurar aliases cl, clc e clr
+  ansible.builtin.blockinfile:
+    path: "{{ item }}"
+    create: true
+    owner: "{{ ubuntu_desktop_user }}"
+    group: "{{ ubuntu_desktop_group | default(ubuntu_desktop_user) }}"
+    mode: '0644'
+    marker: '# {mark} ANSIBLE CLAUDE TMUX'
+    block: |
+      # Claude Code em tmux persistente; veja {{ terminal_claude_alias_command | basename }} --help.
+      alias cl={{ terminal_claude_alias_command | quote }}
+      alias clc={{ (terminal_claude_alias_command ~ ' --continue') | quote }}
+      alias clr={{ (terminal_claude_alias_command ~ ' --resume') | quote }}
+  loop:
+    - "{{ ubuntu_desktop_home }}/.bashrc"
+    - "{{ ubuntu_desktop_home }}/.zshrc"

@@ -1070,6 +1070,11 @@ Variaveis principais:
 | `host_tools_dotnet_sdks` | SDKs 8.0.425 e 10.0.402 com SHA-512 | Versoes instaladas lado a lado, sem remover as anteriores |
 | `host_tools_configure_dotnet_dev_certificate` | `true` | Cria e confia no certificado HTTPS .NET do usuario |
 | `terminal_configure_zsh` | `true` | Configura e define ZSH como shell |
+| `terminal_configure_claude_tmux` | `true` | Instala `claude-tmux` e os aliases `cl`, `clc` e `clr` |
+| `terminal_claude_bin` | `/usr/bin/claude` | Executavel do Claude Code (pacote APT) |
+| `terminal_claude_default_dir` | `~/projetos` | Pasta padrao e base das pastas relativas e de `cl -n` |
+| `terminal_claude_remote_ssh_alias` | Vazio | Alias SSH do host remoto; definido, os aliases abrem o Claude nele via `claude-lab` |
+| `terminal_claude_remote_helper` | `.local/bin/claude-tmux` | Caminho do `claude-tmux` no host remoto, relativo ao HOME remoto |
 | `terminal_oh_my_posh_config_file` | `atomic.omp.json` | Tema customizado equivalente a referencia |
 | `terminal_oh_my_posh_config_path` | `~/.config/oh-my-posh/atomic.omp.json` | Caminho do tema instalado |
 | `terminal_zsh_history_size` | `50000` | Limite de historico carregado e salvo pelo ZSH |
@@ -1191,6 +1196,7 @@ Dados removidos nao possuem rollback automatico.
 | `host_tools` | Podman rootless, SDKs e CLIs |
 | `terminal` | Shell, Git, chaves SSH, fontes NuGet, uv, prompt e fonte |
 | `zsh` | Tema Oh My Posh e configuracao de historico do ZSH; requer ferramentas instaladas |
+| `claude_tmux` | `claude-tmux`, `claude-lab` (modo remoto) e aliases `cl`, `clc` e `clr` |
 | `development` | Ferramentas do host e terminal |
 | `snap_migration` | Remocao opt-in do Snap |
 

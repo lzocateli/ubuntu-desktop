@@ -1,0 +1,88 @@
+---
+# Execute da raiz: ANSIBLE_ROLES_PATH=ansible/roles ansible-playbook tests/ansible/terminal-claude-tmux.yml
+- name: Validar Claude em tmux e aliases cl, clc e clr em home temporario
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../../ansible/roles/terminal/defaults/main.yml
+  vars:
+    ubuntu_desktop_user: "{{ lookup('env', 'USER') }}"
+    ubuntu_desktop_group: "{{ lookup('ansible.builtin.pipe', 'id -gn') }}"
+  tasks:
+    - name: Criar home temporario isolado
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: terminal-claude-tmux-
+      register: terminal_claude_test_home
+
+    - name: Exercitar modo local e modo remoto
+      block:
+        - name: Definir home temporario
+          ansible.builtin.set_fact:
+            ubuntu_desktop_home: "{{ terminal_claude_test_home.path }}"
+
+        - name: Aplicar modo local (sem host remoto)
+          ansible.builtin.include_role:
+            name: terminal
+            tasks_from: claude-tmux
+
+        - name: Ler zshrc do modo local
+          ansible.builtin.slurp:
+            src: "{{ ubuntu_desktop_home }}/.zshrc"
+          register: terminal_claude_test_local_zshrc
+
+        - name: Consultar scripts do modo local
+          ansible.builtin.stat:
+            path: "{{ ubuntu_desktop_home }}/.local/bin/{{ item }}"
+          loop: [claude-tmux, claude-lab]
+          register: terminal_claude_test_local_bins
+
+        - name: Conferir modo local
+          ansible.builtin.assert:
+            that:
+              - terminal_claude_test_local_bins.results[0].stat.exists
+              - terminal_claude_test_local_bins.results[0].stat.mode == '0750'
+              - not terminal_claude_test_local_bins.results[1].stat.exists
+              - >-
+                ('alias cl=' ~ ubuntu_desktop_home ~ '/.local/bin/claude-tmux')
+                in (terminal_claude_test_local_zshrc.content | b64decode)
+              - >-
+                ("alias clc='" ~ ubuntu_desktop_home ~ "/.local/bin/claude-tmux --continue'")
+                in (terminal_claude_test_local_zshrc.content | b64decode)
+
+        - name: Aplicar modo remoto
+          ansible.builtin.include_role:
+            name: terminal
+            tasks_from: claude-tmux
+          vars:
+            terminal_claude_remote_ssh_alias: tux-lab
+
+        - name: Ler bashrc do modo remoto
+          ansible.builtin.slurp:
+            src: "{{ ubuntu_desktop_home }}/.bashrc"
+          register: terminal_claude_test_remote_bashrc
+
+        - name: Consultar claude-lab do modo remoto
+          ansible.builtin.stat:
+            path: "{{ ubuntu_desktop_home }}/.local/bin/claude-lab"
+          register: terminal_claude_test_remote_lab
+
+        - name: Conferir modo remoto com um unico bloco de aliases
+          ansible.builtin.assert:
+            that:
+              - terminal_claude_test_remote_lab.stat.exists
+              - >-
+                ("alias clr='" ~ ubuntu_desktop_home ~ "/.local/bin/claude-lab --resume'")
+                in (terminal_claude_test_remote_bashrc.content | b64decode)
+              - >-
+                (terminal_claude_test_remote_bashrc.content | b64decode)
+                is not search('claude-tmux --resume')
+              - >-
+                ((terminal_claude_test_remote_bashrc.content | b64decode)
+                | regex_findall('BEGIN ANSIBLE CLAUDE TMUX') | length) == 1
+      always:
+        - name: Remover home temporario
+          ansible.builtin.file:
+            path: "{{ terminal_claude_test_home.path }}"
+            state: absent
