@@ -22,6 +22,7 @@
   - [Podman rootless e Compose](#podman-rootless-e-compose)
   - [Node em container e Copilot CLI local](#node-em-container-e-copilot-cli-local)
   - [Claude Code CLI](#claude-code-cli)
+    - [Sessao persistente com tmux: cl, clc e clr](#sessao-persistente-com-tmux-cl-clc-e-clr)
   - [PowerShell](#powershell)
   - [Ansible e pywinrm](#ansible-e-pywinrm)
   - [Azure CLI](#azure-cli)
@@ -350,6 +351,53 @@ claude
 A autenticacao ocorre interativamente no primeiro uso. O Ansible nao armazena
 credenciais nem inicia sessoes. Atualizacoes sao entregues pelo APT, nao pelo
 atualizador automatico do Claude Code.
+
+### Sessao persistente com tmux: cl, clc e clr
+
+A role `terminal` (tag `claude_tmux`) instala `~/.local/bin/claude-tmux`, que abre ou
+reconecta o Claude Code em uma sessao tmux persistente, e os aliases `cl`, `clc` e `clr` no
+bloco `ANSIBLE CLAUDE TMUX` do `~/.bashrc` e do `~/.zshrc`. Aplique somente essa parte com:
+
+```bash
+bash scripts/bash/run-ansible.sh \
+  --inventory ansible/inventories/private/lab/hosts.yml \
+  --limit workstation01 --tags claude_tmux
+```
+
+Abra um terminal novo para carregar os aliases.
+
+| Comando | Efeito |
+| --- | --- |
+| `cl` | Abre ou reconecta a sessao `claude-projetos` em `~/projetos` |
+| `cl -d api` | Sessao `claude-api` em `~/projetos/api` (pasta relativa parte de `~/projetos`) |
+| `cl -n meu-projeto` | Cria `~/projetos/meu-projeto`, se nao existir, e abre o Claude nela (somente dentro de `~/projetos`, sem `..`) |
+| `clc -d api` | Inicia com `claude --continue`: ultima conversa da pasta |
+| `clr -d api` | Inicia com `claude --resume`: escolher a conversa da pasta |
+| `cl -d api -r ID` | Retoma uma conversa especifica (por exemplo, a devolvida pelo `/terminal` do Pocket Relay) |
+| `cl -s api-2 -d api` | Segunda sessao paralela na mesma pasta |
+| `cl -l` | Lista as sessoes tmux |
+| `cl --dry-run -n x` | Mostra os comandos (`mkdir`, `tmux`, `ssh`) sem executar |
+| `cl -d api -- --model sonnet` | Depois de `--`, os argumentos vao direto para o `claude` |
+
+Para sair sem encerrar: `Ctrl+b` e depois `d`. Se a sessao tmux ja existe, `cl` apenas
+reconecta e avisa que ignorou `-c`/`-r`. Os logs de auditoria ficam em
+`~/.local/share/ubuntu-desktop/artifacts/logs/`.
+
+**Modo remoto.** Para trabalhar com o Claude Code de outro host (por exemplo, um servidor
+de desenvolvimento onde os projetos realmente ficam), defina no inventario o alias SSH
+desse host:
+
+```yaml
+terminal_claude_remote_ssh_alias: tux-lab
+```
+
+Com isso a role instala tambem `~/.local/bin/claude-lab` (`ssh -t <alias> claude-tmux ...`)
+e os aliases `cl`, `clc` e `clr` passam a abrir o Claude no host remoto, com as mesmas
+opcoes; `~/...` digitado localmente e traduzido para o HOME remoto e `cl -n` cria a pasta
+no host remoto. O host remoto precisa ter o `claude-tmux` em
+`terminal_claude_remote_helper` (padrao `.local/bin/claude-tmux`, relativo ao HOME remoto),
+instalado por esta role ou pela role equivalente do ambiente do servidor. Voltando o
+alias para vazio, `claude-lab` e removido e os aliases voltam ao modo local.
 
 ## RTK
 

@@ -54,7 +54,7 @@ bibliotecas e dependencias nao estao listados individualmente.
 | SDKs e CLIs | .NET SDK 8 e 10, PowerShell, Azure CLI, Terraform, kubectl e GitHub CLI | kubectl usa o repositorio `v1.34` por padrao |
 | Terminal | uv, uvx, Oh My Posh com tema Atomic, Oh My Zsh com historico persistente e MesloLGM Nerd Font | Tema e historico configurados pela role Ansible `terminal` |
 | Copilot | GitHub Copilot CLI 1.0.91 | Binario standalone instalado no host |
-| Claude Code | Claude Code CLI | Repositorio APT oficial Anthropic no canal `stable` |
+| Claude Code | Claude Code CLI e aliases `cl`, `clc` e `clr` | Repositorio APT oficial Anthropic no canal `stable`; `cl` abre o Claude em tmux persistente, local ou em um host remoto ([detalhes](docs/stack-desenvolvimento.md#sessao-persistente-com-tmux-cl-clc-e-clr)) |
 | Node.js | Node, npm, npx e Angular CLI | Funcoes usam `docker.io/lzocateli/devops:cpu-v1` via Podman; imagem preparada pelo Ansible e Angular persistente no home do container |
 | SQL Server | SQLCMD v1.10.0 | Funcao `sqlcmd` usa a imagem DevOps via Podman; nao instala o cliente no host |
 

@@ -1,0 +1,230 @@
+#!/usr/bin/env bash
+# Gerenciado pelo Ansible (role terminal); alteracoes locais serao sobrescritas.
+# Mantem o Claude Code deste host em uma sessao tmux persistente.
+# Requer Bash 4.4+, tmux e o Claude Code (pacote APT claude-code).
+set -euo pipefail
+
+readonly CLAUDE_BIN={{ terminal_claude_bin | quote }}
+readonly DEFAULT_DIR={{ terminal_claude_default_dir | quote }}
+readonly LOG_DIR="${HOME}/.local/share/ubuntu-desktop/artifacts/logs"
+
+DRY_RUN=false
+VERBOSE=false
+LIST=false
+SESSION=''
+WORKDIR=''
+CREATE=false
+CLAUDE_ARGS=()
+
+usage() {
+  cat <<'EOF'
+Uso: claude-tmux [opcoes] [--] [argumentos do claude]
+
+Abre (ou reconecta) o Claude Code em uma sessao tmux deste host. A sessao
+continua rodando quando a conexao SSH cai ou o computador cliente desliga.
+
+Opcoes:
+  -s, --session NOME  Sessao tmux (padrao: claude-<nome da pasta>)
+  -d, --dir PASTA     Pasta do projeto; relativa = dentro de ~/projetos
+                      (padrao: ~/projetos)
+  -n, --new PASTA     Cria a pasta do projeto (dentro de ~/projetos) se nao
+                      existir e abre o Claude nela
+  -l, --list          Lista as sessoes tmux existentes e sai
+  -c, --continue      Inicia com claude --continue (ultima conversa da pasta)
+  -r, --resume [ID]   Inicia com claude --resume: retoma a conversa ID ou,
+                      sem ID, abre a escolha de conversas da pasta
+      --dry-run, -dryrun
+                      Mostra o comando tmux sem executa-lo
+      --verbose       Mostra detalhes em stderr
+  -h, --help, -help   Mostra esta ajuda
+  --                  Fim das opcoes; o restante vai para o claude
+
+Se a sessao ja existir, apenas reconecta e ignora os argumentos do claude.
+Desanexar sem encerrar: prefixo do tmux (Ctrl+b por padrao) e depois d.
+
+Codigos de saida: 0 sucesso, 2 erro de uso, 1 ou 127 erro operacional.
+
+Exemplos:
+  claude-tmux
+  claude-tmux -d api -c
+  claude-tmux -d api -s api-b -r
+  claude-tmux -d api -r ID_DA_SESSAO
+  claude-tmux -n meu-projeto
+EOF
+}
+
+fail() {
+  printf 'claude-tmux: ERRO %s\n' "$1" >&2
+  exit "${2:-1}"
+}
+
+verbose() {
+  [[ "${VERBOSE}" == true ]] && printf 'claude-tmux: %s\n' "$1" >&2
+  return 0
+}
+
+need_value() {
+  [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || fail "a opcao $1 exige um valor." 2
+}
+
+parse_args() {
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -h | --help | -help)
+        usage
+        exit 0
+        ;;
+      --dry-run | -dryrun) DRY_RUN=true ;;
+      --verbose) VERBOSE=true ;;
+      -l | --list) LIST=true ;;
+      -c | --continue) CLAUDE_ARGS+=(--continue) ;;
+      -r | --resume)
+        # -r ID retoma a conversa ID; -r sozinho abre a escolha de conversas da pasta.
+        if [[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,63}$ ]]; then
+          CLAUDE_ARGS+=(--resume "$2")
+          shift
+        else
+          CLAUDE_ARGS+=(--resume)
+        fi
+        ;;
+      -s | --session)
+        need_value "$@"
+        SESSION="$2"
+        shift
+        ;;
+      -d | --dir | -n | --new)
+        need_value "$@"
+        [[ -z "${WORKDIR}" ]] || fail "use somente uma de -d e -n." 2
+        [[ "$1" == -n || "$1" == --new ]] && CREATE=true
+        WORKDIR="$2"
+        shift
+        ;;
+      --)
+        shift
+        CLAUDE_ARGS+=("$@")
+        return 0
+        ;;
+      *) fail "opcao desconhecida: $1 (argumentos do claude vao depois de --)." 2 ;;
+    esac
+    shift
+  done
+}
+
+resolve_inputs() {
+  [[ -n "${WORKDIR}" ]] || WORKDIR="${DEFAULT_DIR}"
+  # shellcheck disable=SC2088 # compara o ~ literal recebido pelo SSH
+  case "${WORKDIR}" in
+    '~') WORKDIR="${HOME}" ;;
+    '~/'*) WORKDIR="${HOME}/${WORKDIR#\~/}" ;;
+    /*) ;;
+    *) WORKDIR="${DEFAULT_DIR%/}/${WORKDIR}" ;;
+  esac
+  [[ "${WORKDIR}" == /* ]] || fail "a pasta padrao deve ser absoluta: ${WORKDIR}" 2
+
+  if [[ -z "${SESSION}" ]]; then
+    local base="${WORKDIR%/}"
+    base="${base##*/}"
+    SESSION="claude-${base//[^A-Za-z0-9_-]/-}"
+  fi
+  [[ "${SESSION}" =~ ^[A-Za-z0-9_-]+$ ]] ||
+    fail "nome de sessao invalido: ${SESSION} (use letras, numeros, _ ou -)." 2
+}
+
+# -n: cria a pasta nova somente dentro da pasta de projetos, sem . ou .. no caminho.
+create_workdir() {
+  [[ "${CREATE}" == true ]] || return 0
+  case "${WORKDIR}/" in
+    */./* | */../*) fail "pasta nova invalida: ${WORKDIR} (sem . ou .. no caminho)." 2 ;;
+  esac
+  [[ "${WORKDIR}" == "${DEFAULT_DIR%/}"/?* ]] ||
+    fail "a pasta nova deve ficar dentro de ${DEFAULT_DIR}: ${WORKDIR}" 2
+  if [[ -d "${WORKDIR}" ]]; then
+    printf 'claude-tmux: a pasta ja existe; abrindo: %s\n' "${WORKDIR}" >&2
+    return 0
+  fi
+  [[ ! -e "${WORKDIR}" ]] || fail "existe e nao e uma pasta: ${WORKDIR}"
+  audit criar-pasta
+  if [[ "${DRY_RUN}" == true ]]; then
+    run mkdir -p -- "${WORKDIR}"
+    return 0
+  fi
+  mkdir -p -- "${WORKDIR}"
+  printf 'claude-tmux: pasta criada: %s\n' "${WORKDIR}" >&2
+}
+
+audit() {
+  local action="$1" mode=real timestamp run_id
+  [[ "${DRY_RUN}" == true ]] && mode=simulado
+  timestamp="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+  run_id="$(date -u '+%Y%m%dT%H%M%S%N')-$$-${RANDOM}"
+  (umask 077 && mkdir -p "${LOG_DIR}" &&
+    printf '%s INFO run=%s modo=%s claude-tmux acao=%s sessao=%s workdir=%q\n' \
+      "${timestamp}" "${run_id}" "${mode}" "${action}" "${SESSION}" "${WORKDIR}" \
+      >>"${LOG_DIR}/claude-tmux-${run_id}.log") ||
+    fail 'falha ao gravar log de auditoria; execucao cancelada.'
+  verbose "log: ${LOG_DIR}/claude-tmux-${run_id}.log"
+}
+
+run() {
+  if [[ "${DRY_RUN}" == true ]]; then
+    printf '%q ' "$@"
+    printf '\n'
+    return 0
+  fi
+  exec "$@"
+}
+
+main() {
+  parse_args "$@"
+  command -v tmux >/dev/null 2>&1 || fail 'tmux nao esta instalado neste host.' 127
+
+  if [[ "${LIST}" == true ]]; then
+    tmux list-sessions -F '#{session_name} (janelas: #{session_windows}, anexada: #{?session_attached,sim,nao})' 2>/dev/null ||
+      printf 'Nenhuma sessao tmux ativa.\n'
+    return 0
+  fi
+
+  resolve_inputs
+  create_workdir
+  local -a attach=(tmux attach-session -t "=${SESSION}")
+  [[ -n "${TMUX:-}" ]] && attach=(tmux switch-client -t "=${SESSION}")
+
+  if tmux has-session -t "=${SESSION}" 2>/dev/null; then
+    if [[ "${CLAUDE_ARGS[*]+set}" == set ]]; then
+      printf 'claude-tmux: AVISO sessao %s ja existe; reconectando sem aplicar: %s\n' \
+        "${SESSION}" "${CLAUDE_ARGS[*]}" >&2
+      printf 'claude-tmux: para outra conversa use -s OUTRO_NOME ou encerre o claude da sessao.\n' >&2
+    fi
+    audit reconectar
+    run "${attach[@]}"
+    return 0
+  fi
+
+  [[ -x "${CLAUDE_BIN}" ]] || fail "Claude Code ausente em ${CLAUDE_BIN}; instale o pacote claude-code." 127
+  if [[ -d "${WORKDIR}" ]]; then
+    cd -- "${WORKDIR}"
+  elif [[ "${DRY_RUN}" != true || "${CREATE}" != true ]]; then
+    fail "pasta inexistente: ${WORKDIR} (use -n para criar)"
+  fi
+  local start_dir="${PWD}"
+  [[ -d "${WORKDIR}" ]] || start_dir="${WORKDIR}"
+  export DISABLE_AUTOUPDATER=1
+
+  # Com um unico argumento o tmux usa sh -c; o exec com %q evita reinterpretar o caminho.
+  local -a command=("${CLAUDE_BIN}" "${CLAUDE_ARGS[@]+"${CLAUDE_ARGS[@]}"}")
+  [[ "${CLAUDE_ARGS[*]+set}" == set ]] || command=("exec $(printf '%q' "${CLAUDE_BIN}")")
+
+  audit criar
+  if [[ -n "${TMUX:-}" ]]; then
+    if [[ "${DRY_RUN}" == true ]]; then
+      run tmux new-session -d -s "${SESSION}" -c "${start_dir}" "${command[@]}"
+    else
+      tmux new-session -d -s "${SESSION}" -c "${start_dir}" "${command[@]}"
+    fi
+    run "${attach[@]}"
+    return 0
+  fi
+  run tmux new-session -s "${SESSION}" -c "${start_dir}" "${command[@]}"
+}
+
+main "$@"

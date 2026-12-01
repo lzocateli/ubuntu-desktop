@@ -47,3 +47,11 @@ terminal_oh_my_posh_url: >-
   https://github.com/JanDeDobbeleer/oh-my-posh/releases/download/v{{ terminal_oh_my_posh_version }}/posh-linux-amd64
 terminal_nerd_fonts_url: >-
   https://github.com/ryanoasis/nerd-fonts/releases/download/v{{ terminal_nerd_fonts_version }}/Meslo.zip
+# Claude Code em tmux (cl, clc, clr). Com terminal_claude_remote_ssh_alias definido (alias de
+# terminal_ssh_hosts ou do ~/.ssh/config, ex.: tux-lab), os aliases abrem o Claude no host remoto,
+# que precisa ter o claude-tmux em terminal_claude_remote_helper.
+terminal_configure_claude_tmux: true
+terminal_claude_bin: /usr/bin/claude
+terminal_claude_default_dir: "{{ ubuntu_desktop_home }}/projetos"
+terminal_claude_remote_ssh_alias: ''
+terminal_claude_remote_helper: .local/bin/claude-tmux
