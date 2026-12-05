@@ -138,7 +138,9 @@
 
 - name: Baixar PowerShell oficial com checksum SHA-256
   ansible.builtin.get_url:
-    url: "https://github.com/PowerShell/PowerShell/releases/download/v{{ host_tools_powershell_version }}/powershell-{{ host_tools_powershell_version }}-linux-x64.tar.gz"
+    url: >-
+      https://github.com/PowerShell/PowerShell/releases/download/v{{ host_tools_powershell_version
+      }}/powershell-{{ host_tools_powershell_version }}-linux-x64.tar.gz
     dest: "/var/cache/powershell-{{ host_tools_powershell_version }}-linux-x64.tar.gz"
     checksum: "sha256:{{ host_tools_powershell_sha256 }}"
     owner: root
@@ -206,6 +208,13 @@
     mode: '0755'
   become: false
   tags: [dotnet]
+
+- name: Instalar DotnetScope
+  ansible.builtin.include_tasks:
+    file: dotnetscope.yml
+    apply:
+      tags: [dotnet, dotnetscope]
+  tags: [dotnet, dotnetscope]
 
 - name: Instalar SDKs .NET lado a lado no home
   ansible.builtin.include_tasks:

@@ -284,7 +284,7 @@ de trabalho sem autorizacao.
 | `ansible/roles/base/` | Pacotes Ubuntu e terminal |
 | `ansible/roles/flatpak_apps/` | Flathub e aplicativos graficos |
 | `ansible/roles/nextcloud_client/` | Cliente Nextcloud e pasta de sincronizacao |
-| `ansible/roles/host_tools/` | Repositorios, SDKs, CLIs e Podman rootless |
+| `ansible/roles/host_tools/` | Repositorios, DotnetScope, SDKs .NET, CLIs e Podman rootless |
 | `ansible/roles/terminal/` | uv, ZSH, Oh My Posh, Oh My Zsh e fonte |
 | `ansible/roles/terminal/files/atomic.omp.json` | Tema customizado Oh My Posh utilizado pelo ZSH |
 | `ansible/roles/desktop/` | Preferencias GNOME (fundo de tela, aparencia, dock, energia...) e ajustes de sistema por host |
@@ -521,11 +521,12 @@ eventual criacao/confianca do certificado ocorrem somente no modo real.
 
 ### SDKs .NET por usuario e global.json
 
-No Ubuntu Desktop 26.04 LTS amd64, `host_tools` instala os SDKs 8.0.425 e
-10.0.402 lado a lado em `{{ ubuntu_desktop_home }}/.dotnet` (por padrao,
-`/home/lzocateli/.dotnet`). Os arquivos Linux x64 oficiais sao verificados por
-SHA-512 antes da extracao, sem `sudo` para instalar os SDKs. O comando e sempre
-`dotnet`; nao e necessario alternar para `dotnet8`. Os SDKs ficam em
+No Ubuntu Desktop 26.04 LTS amd64, `host_tools` instala o SDK 10.0.404,
+o mais recente do canal LTS 10.0, em `{{ ubuntu_desktop_home }}/.dotnet` (por
+padrao, `/home/lzocateli/.dotnet`). Os arquivos Linux x64 oficiais sao
+verificados por SHA-512 antes da extracao, sem `sudo` para instalar os SDKs. O
+comando e sempre `dotnet`; outras versoes adicionadas a lista ficam lado a lado
+na mesma raiz. Os SDKs ficam em
 `~/.dotnet/sdk/<versao>`, os runtimes em `~/.dotnet/shared/` e as ferramentas
 globais em `~/.dotnet/tools/` quando instaladas pelo usuario.
 
@@ -559,19 +560,20 @@ atualizar o ambiente herdado; extensoes podem ter runtimes proprios, que nao
 sao gerenciados por esta role.
 
 Em cada repositorio de projeto, crie ou edite conscientemente um `global.json`
-na raiz e versione-o junto do codigo. Exemplo de selecao exata do SDK 8:
+na raiz e versione-o junto do codigo. Exemplo de selecao do SDK LTS:
 
 ```json
 {
   "sdk": {
-    "version": "8.0.425",
-    "rollForward": "disable",
+    "version": "10.0.404",
+    "rollForward": "latestPatch",
     "allowPrerelease": false
   }
 }
 ```
 
-Para um projeto .NET 10, use `"version": "10.0.402"`. Verifique executando
+Com `latestPatch`, patches mais novos da mesma feature band tambem sao aceitos;
+para fixar exatamente a versao, use `"rollForward": "disable"`. Verifique executando
 `dotnet --version` dentro da pasta do projeto. O resolvedor procura `global.json`
 no diretorio atual e nos ancestrais; fora de uma selecao explicita, normalmente
 usa o maior SDK instalado. Com `rollForward: disable`, um SDK ausente causa
@@ -579,13 +581,23 @@ falha em vez de selecionar outra versao. Para aceitar patches da mesma feature
 band, escolha explicitamente `latestPatch`. `global.json` **nao instala SDKs**
 e nao altera o `TargetFramework` do `.csproj`.
 
+Os SDKs sao instalados pelo [DotnetScope](https://github.com/lzocateli/DotnetScope)
+(`~/.local/bin/dotnetscope`, release fixada por versao e SHA-256 em
+`host_tools_dotnetscope_version`/`host_tools_dotnetscope_sha256`). Para cada
+item, a role executa `dotnetscope install sdk <versao> --configure-env false`:
+a CLI baixa o arquivo oficial Microsoft, confere o SHA-512 publicado nos
+metadados do release e nao reinstala versoes ja presentes em `~/.dotnet`.
+`DOTNET_ROOT` e PATH continuam com a role `terminal`. Em check mode, a role usa
+`dotnetscope install --dry-run`, que resolve a versao sem baixar nada.
+
 Para adicionar ou atualizar SDKs, ajuste `host_tools_dotnet_sdks` no inventario
-com objetos `version` e `sha512` obtidos dos metadados oficiais Microsoft, ou
-atualize os pares `host_tools_dotnet_sdk8_version`/`host_tools_dotnet_sdk8_sha512`
-e `host_tools_dotnet_sdk10_version`/`host_tools_dotnet_sdk10_sha512` nos defaults.
-Use versoes completas estaveis; nao use canais flutuantes. Instale primeiro o
-SDK requerido e so entao atualize o `global.json`. O .NET 8 encerra suporte em
-10/11/2026; planeje a migracao dos projetos que ainda o exigem.
+(lista de objetos `version`) ou `host_tools_dotnet_sdk_lts_version` nos
+defaults; para manter outra versao lado a lado, acrescente-a a lista. Use versoes completas estaveis;
+nao use canais flutuantes. Para listar as versoes disponiveis, use
+`dotnetscope list --available 10.0`. Instale primeiro o
+SDK requerido e so entao atualize o `global.json`. O .NET 8 saiu de suporte em
+10/11/2026 e nao e mais instalado por padrao; projetos que ainda o exigem
+precisam de `host_tools_dotnet_sdks` estendido no inventario.
 
 **Migracao e recuperacao:** a instalacao normal nao remove .NET anterior.
 As tags `dotnet` e `dotnet_env` instalam somente os SDKs do usuario e atualizam
@@ -1129,7 +1141,7 @@ Variaveis principais:
 | `flatpak_apps_install_firefox` | `false` | Instala Firefox Flatpak |
 | `host_tools_install_1password` | `true` | Instala Desktop; CLI em container pela role terminal |
 | `host_tools_dotnet_install_dir` | `{{ ubuntu_desktop_home }}/.dotnet` | Destino por usuario, validado pela role |
-| `host_tools_dotnet_sdks` | SDKs 8.0.425 e 10.0.402 com SHA-512 | Versoes instaladas lado a lado, sem remover as anteriores |
+| `host_tools_dotnet_sdks` | SDK LTS 10.0.404 | Versoes instaladas pelo DotnetScope lado a lado, sem remover as anteriores |
 | `host_tools_configure_dotnet_dev_certificate` | `true` | Cria e confia no certificado HTTPS .NET do usuario |
 | `terminal_configure_zsh` | `true` | Configura e define ZSH como shell |
 | `terminal_configure_claude_tmux` | `true` | Instala `claude-tmux` e os aliases `cl`, `clc` e `clr` |
