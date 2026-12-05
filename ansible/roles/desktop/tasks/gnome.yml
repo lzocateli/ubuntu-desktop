@@ -1,0 +1,280 @@
+---
+# Preferencias GNOME gravadas no dconf do usuario de desktop. Em execucao local
+# usa a sessao D-Bus ativa; via SSH o modulo dconf usa dbus-run-session e as
+# mudancas aparecem na proxima sessao grafica.
+- name: Aplicar preferencias dconf do usuario
+  environment:
+    HOME: "{{ ubuntu_desktop_home }}"
+    XDG_CONFIG_HOME: "{{ ubuntu_desktop_home }}/.config"
+  block:
+    - name: Criar diretorio de fundos de tela do usuario
+      ansible.builtin.file:
+        path: "{{ desktop_wallpaper_dest_dir }}"
+        state: directory
+        owner: "{{ ubuntu_desktop_user }}"
+        group: "{{ ubuntu_desktop_user }}"
+        mode: '0755'
+      when: desktop_configure_wallpaper | bool
+      tags: [wallpaper]
+
+    - name: Validar imagens de fundo de tela no controller
+      ansible.builtin.assert:
+        that:
+          - (desktop_wallpaper_src_dir ~ '/' ~ item) is file
+        fail_msg: "Imagem {{ item }} nao encontrada em {{ desktop_wallpaper_src_dir }}."
+      loop: "{{ [desktop_wallpaper_file, desktop_wallpaper_dark_file, desktop_lockscreen_file] | unique }}"
+      when: desktop_configure_wallpaper | bool
+      tags: [wallpaper]
+
+    - name: Copiar imagens de fundo de tela
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ desktop_wallpaper_dest_dir }}/{{ item | basename }}"
+        owner: "{{ ubuntu_desktop_user }}"
+        group: "{{ ubuntu_desktop_user }}"
+        mode: '0644'
+      loop: "{{ query('ansible.builtin.fileglob', desktop_wallpaper_src_dir ~ '/*') }}"
+      loop_control:
+        label: "{{ item | basename }}"
+      when: desktop_configure_wallpaper | bool
+      tags: [wallpaper]
+
+    - name: Definir fundo de tela e tela de bloqueio
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      vars:
+        desktop_uri_prefix: "file://{{ desktop_wallpaper_dest_dir }}/"
+      loop:
+        - {key: /org/gnome/desktop/background/picture-uri, value: "'{{ desktop_uri_prefix }}{{ desktop_wallpaper_file | urlencode }}'"}
+        - {key: /org/gnome/desktop/background/picture-uri-dark, value: "'{{ desktop_uri_prefix }}{{ desktop_wallpaper_dark_file | urlencode }}'"}
+        - {key: /org/gnome/desktop/background/picture-options, value: "'{{ desktop_wallpaper_options }}'"}
+        - {key: /org/gnome/desktop/background/primary-color, value: "'{{ desktop_wallpaper_primary_color }}'"}
+        - {key: /org/gnome/desktop/screensaver/picture-uri, value: "'{{ desktop_uri_prefix }}{{ desktop_lockscreen_file | urlencode }}'"}
+        - {key: /org/gnome/desktop/screensaver/picture-options, value: "'{{ desktop_wallpaper_options }}'"}
+        - {key: /org/gnome/desktop/screensaver/primary-color, value: "'{{ desktop_wallpaper_primary_color }}'"}
+      loop_control:
+        label: "{{ item.key }}"
+      when: desktop_configure_wallpaper | bool
+      tags: [wallpaper]
+
+    - name: Aplicar aparencia
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop: "{{ desktop_appearance_settings }}"
+      loop_control:
+        label: "{{ item.key }}"
+      tags: [appearance]
+
+    - name: Aplicar comportamento de janelas e workspaces
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop: "{{ desktop_window_settings }}"
+      loop_control:
+        label: "{{ item.key }}"
+      tags: [windows]
+
+    - name: Definir aplicativos favoritos do dock
+      community.general.dconf:
+        key: /org/gnome/shell/favorite-apps
+        value: >-
+          {{ ('[' ~ (desktop_favorite_apps | map('to_json', ensure_ascii=False) | join(', ')) ~ ']')
+             if desktop_favorite_apps | length > 0 else '@as []' }}
+        state: present
+      tags: [dock]
+
+    - name: Habilitar extensoes GNOME do usuario
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop:
+        - key: /org/gnome/shell/disable-user-extensions
+          value: 'false'
+        - key: /org/gnome/shell/enabled-extensions
+          value: >-
+            {{ ('[' ~ (desktop_enabled_extensions | map('to_json') | join(', ')) ~ ']')
+               if desktop_enabled_extensions | length > 0 else '@as []' }}
+      loop_control:
+        label: "{{ item.key }}"
+      tags: [dock]
+
+    - name: Aplicar configuracoes do dock e da area de trabalho
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop: "{{ desktop_dock_settings }}"
+      loop_control:
+        label: "{{ item.key }}"
+      tags: [dock]
+
+    - name: Definir lista de pastas da grade de aplicativos
+      community.general.dconf:
+        key: /org/gnome/desktop/app-folders/folder-children
+        value: >-
+          {{ ('[' ~ (desktop_app_folders | map(attribute='id') | map('to_json') | join(', ')) ~ ']')
+             if desktop_app_folders | length > 0 else '@as []' }}
+        state: present
+      when: desktop_configure_app_folders | bool
+      tags: [app_folders]
+
+    - name: Definir nome e traducao das pastas de aplicativos
+      community.general.dconf:
+        key: "/org/gnome/desktop/app-folders/folders/{{ item.0.id }}/{{ item.1 }}"
+        value: >-
+          {{ (item.0.name | to_json(ensure_ascii=False)) if item.1 == 'name'
+             else (item.0.translate | default(false) | bool | string | lower) }}
+        state: present
+      loop: "{{ desktop_app_folders | product(['name', 'translate']) | list }}"
+      loop_control:
+        label: "{{ item.0.id }}/{{ item.1 }}"
+      when: desktop_configure_app_folders | bool
+      tags: [app_folders]
+
+    - name: Definir aplicativos e categorias das pastas
+      community.general.dconf:
+        key: "/org/gnome/desktop/app-folders/folders/{{ item.0.id }}/{{ item.1 }}"
+        value: >-
+          {{ ('[' ~ (item.0[item.1] | map('to_json') | join(', ')) ~ ']')
+             if item.0[item.1] | length > 0 else '@as []' }}
+        state: present
+      loop: "{{ desktop_app_folders | product(['apps', 'categories']) | list }}"
+      loop_control:
+        label: "{{ item.0.id }}/{{ item.1 }}"
+      when:
+        - desktop_configure_app_folders | bool
+        - item.0[item.1] is defined
+      tags: [app_folders]
+
+    - name: Aplicar teclado, touchpad e mouse
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop: "{{ desktop_input_settings }}"
+      loop_control:
+        label: "{{ item.key }}"
+      tags: [input]
+
+    - name: Definir layouts do teclado fisico
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop:
+        - key: /org/gnome/desktop/input-sources/sources
+          value: >-
+            [{{ desktop_keyboard_layouts | map('regex_replace', '^(.*)$', "('xkb', '\1')") | join(', ') }}]
+        - key: /org/gnome/desktop/input-sources/xkb-options
+          value: >-
+            {{ ('[' ~ (desktop_xkb_options | map('to_json') | join(', ')) ~ ']')
+               if desktop_xkb_options | length > 0 else '@as []' }}
+      loop_control:
+        label: "{{ item.key }}"
+      when: desktop_keyboard_layouts | length > 0
+      tags: [input, keyboard]
+
+    - name: Aplicar energia, bloqueio e luz noturna
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop: "{{ desktop_power_settings }}"
+      loop_control:
+        label: "{{ item.key }}"
+      tags: [power]
+
+    - name: Aplicar privacidade, localizacao e busca
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop: "{{ desktop_privacy_settings }}"
+      loop_control:
+        label: "{{ item.key }}"
+      tags: [privacy]
+
+    - name: Aplicar sons do sistema
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop: "{{ desktop_sound_settings }}"
+      loop_control:
+        label: "{{ item.key }}"
+      tags: [sound]
+
+    - name: Aplicar Nautilus e seletor de arquivos
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop: "{{ desktop_files_settings }}"
+      loop_control:
+        label: "{{ item.key }}"
+      tags: [files]
+
+    - name: Aplicar relogios mundiais
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop: "{{ desktop_clocks_settings }}"
+      loop_control:
+        label: "{{ item.key }}"
+      tags: [clocks]
+
+    - name: Aplicar atalhos globais de aplicativos
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop: "{{ desktop_global_shortcuts_settings }}"
+      loop_control:
+        label: "{{ item.key }}"
+      tags: [shortcuts]
+
+    - name: Definir lista de atalhos personalizados
+      community.general.dconf:
+        key: /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings
+        value: >-
+          [{{ range(desktop_custom_keybindings | length)
+              | map('regex_replace', '^(.*)$', "'/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom\1/'")
+              | join(', ') }}]
+        state: present
+      when: desktop_custom_keybindings | length > 0
+      tags: [shortcuts]
+
+    - name: Definir nome, comando e tecla dos atalhos personalizados
+      community.general.dconf:
+        key: "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom{{ item.0 }}/{{ item.1 }}"
+        value: "{{ desktop_custom_keybindings[item.0][item.1] | to_json(ensure_ascii=False) }}"
+        state: present
+      loop: "{{ range(desktop_custom_keybindings | length) | product(['name', 'command', 'binding']) | list }}"
+      loop_control:
+        label: "custom{{ item.0 }}/{{ item.1 }}"
+      tags: [shortcuts]
+
+    - name: Aplicar escala fracionaria do monitor
+      community.general.dconf:
+        key: /org/gnome/mutter/experimental-features
+        value: "['scale-monitor-framebuffer', 'xwayland-native-scaling']"
+        state: present
+      when: desktop_fractional_scaling | bool
+      tags: [display]
+
+    - name: Aplicar chaves dconf adicionais do host
+      community.general.dconf:
+        key: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      loop: "{{ desktop_dconf_extra_settings }}"
+      loop_control:
+        label: "{{ item.key }}"
+      tags: [appearance]

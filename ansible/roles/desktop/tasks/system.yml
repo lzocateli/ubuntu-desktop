@@ -1,0 +1,202 @@
+---
+# Ajustes de sistema. Todos exceto fuso e locale ficam desligados por padrao e
+# sao ligados por host_vars, pois dependem da maquina fisica.
+
+- name: Definir nome da maquina
+  ansible.builtin.hostname:
+    name: "{{ desktop_hostname }}"
+  become: true
+  when: desktop_hostname | length > 0
+  tags: [hostname]
+
+- name: Resolver o nome da maquina localmente
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s'
+    line: "127.0.1.1\t{{ desktop_hostname }}"
+    owner: root
+    group: root
+    mode: '0644'
+  become: true
+  when: desktop_hostname | length > 0
+  tags: [hostname]
+
+- name: Definir fuso horario
+  community.general.timezone:
+    name: "{{ desktop_timezone }}"
+  become: true
+  when: desktop_timezone | length > 0
+  tags: [timezone]
+
+- name: Gerar locale do sistema
+  community.general.locale_gen:
+    name: "{{ desktop_locale }}"
+    state: present
+  become: true
+  when: desktop_locale | length > 0
+  tags: [locale]
+
+- name: Definir locale padrao do sistema
+  ansible.builtin.lineinfile:
+    path: /etc/default/locale
+    regexp: '^LANG='
+    line: "LANG={{ desktop_locale }}"
+    create: true
+    owner: root
+    group: root
+    mode: '0644'
+  become: true
+  when: desktop_locale | length > 0
+  tags: [locale]
+
+- name: Configurar driver de GPU
+  when: desktop_install_gpu_drivers | bool
+  tags: [gpu]
+  block:
+    - name: Instalar detector de drivers do Ubuntu
+      ansible.builtin.apt:
+        name: [ubuntu-drivers-common, pciutils]
+        state: present
+      become: true
+
+    - name: Consultar placas de video
+      ansible.builtin.command:
+        argv: [lspci, -mm]
+      register: desktop_gpu_lspci
+      changed_when: false
+      check_mode: false
+
+    - name: Consultar driver NVIDIA carregado
+      ansible.builtin.stat:
+        path: /proc/driver/nvidia/version
+      register: desktop_gpu_nvidia_driver
+
+    - name: Instalar driver NVIDIA recomendado
+      ansible.builtin.command:
+        argv: [ubuntu-drivers, install]
+      become: true
+      changed_when: true
+      notify: Avisar sobre reinicializacao para o driver NVIDIA
+      when:
+        - "'NVIDIA' in desktop_gpu_lspci.stdout"
+        - not desktop_gpu_nvidia_driver.stat.exists
+
+- name: Definir parametros do kernel no GRUB
+  ansible.builtin.lineinfile:
+    path: /etc/default/grub
+    regexp: '^GRUB_CMDLINE_LINUX_DEFAULT='
+    line: 'GRUB_CMDLINE_LINUX_DEFAULT="{{ desktop_grub_cmdline_linux_default }}"'
+    owner: root
+    group: root
+    mode: '0644'
+  become: true
+  when: desktop_grub_cmdline_linux_default | length > 0
+  notify: Atualizar GRUB
+  tags: [grub]
+
+- name: Configurar swapfile
+  when: desktop_swapfile_size | length > 0
+  tags: [swap]
+  block:
+    - name: Consultar swapfile
+      ansible.builtin.stat:
+        path: "{{ desktop_swapfile_path }}"
+      register: desktop_swapfile
+
+    - name: Criar swapfile
+      ansible.builtin.command:
+        argv: [fallocate, -l, "{{ desktop_swapfile_size }}", "{{ desktop_swapfile_path }}"]
+        creates: "{{ desktop_swapfile_path }}"
+      become: true
+      register: desktop_swapfile_created
+      notify: [Formatar swapfile, Ativar swapfile]
+
+    - name: Restringir permissoes do swapfile
+      ansible.builtin.file:
+        path: "{{ desktop_swapfile_path }}"
+        owner: root
+        group: root
+        mode: '0600'
+      become: true
+      when: desktop_swapfile.stat.exists or desktop_swapfile_created is changed
+
+    - name: Registrar swapfile no fstab
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: '^{{ desktop_swapfile_path | regex_escape }}\s'
+        line: "{{ desktop_swapfile_path }} none swap sw 0 0"
+      become: true
+
+    - name: Avisar sobre tamanho divergente do swapfile existente
+      ansible.builtin.debug:
+        msg: >-
+          {{ desktop_swapfile_path }} ja existe com
+          {{ (desktop_swapfile.stat.size / 1073741824) | round(1) }}G; a role nao
+          redimensiona swap existente.
+      when:
+        - desktop_swapfile.stat.exists
+        - desktop_swapfile_size is match('^[0-9]+G$')
+        - (desktop_swapfile.stat.size / 1073741824) | round | int != desktop_swapfile_size[:-1] | int
+
+- name: Definir perfil de energia
+  when: desktop_power_profile | length > 0
+  tags: [power_profile]
+  block:
+    - name: Consultar perfil de energia atual
+      ansible.builtin.command:
+        argv: [powerprofilesctl, get]
+      register: desktop_power_profile_current
+      changed_when: false
+      check_mode: false
+
+    - name: Aplicar perfil de energia
+      ansible.builtin.command:
+        argv: [powerprofilesctl, set, "{{ desktop_power_profile }}"]
+      changed_when: true
+      when: desktop_power_profile_current.stdout | trim != desktop_power_profile
+
+- name: Configurar firewall UFW
+  when: desktop_ufw_enabled | bool
+  become: true
+  tags: [firewall]
+  block:
+    - name: Instalar UFW
+      ansible.builtin.apt:
+        name: ufw
+        state: present
+
+    # Liberar SSH antes de habilitar evita perder o acesso remoto.
+    - name: Liberar SSH no UFW
+      community.general.ufw:
+        rule: allow
+        name: OpenSSH
+      when: desktop_ufw_allow_ssh | bool
+
+    - name: Definir politicas padrao do UFW
+      community.general.ufw:
+        direction: "{{ item.direction }}"
+        default: "{{ item.policy }}"
+      loop:
+        - {direction: incoming, policy: deny}
+        - {direction: outgoing, policy: allow}
+
+    - name: Habilitar UFW
+      community.general.ufw:
+        state: enabled
+
+- name: Configurar grupos extras do usuario
+  when: desktop_user_extra_groups | length > 0
+  tags: [groups]
+  block:
+    - name: Validar existencia dos grupos extras
+      ansible.builtin.getent:
+        database: group
+        key: "{{ item }}"
+      loop: "{{ desktop_user_extra_groups }}"
+
+    - name: Adicionar usuario aos grupos extras
+      ansible.builtin.user:
+        name: "{{ ubuntu_desktop_user }}"
+        groups: "{{ desktop_user_extra_groups }}"
+        append: true
+      become: true
