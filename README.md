@@ -137,10 +137,11 @@ cd ~/projetos/ubuntu-desktop
 
 ### 3. Instalar o Ansible
 
-O bootstrap instala `uv`, `ansible-core` 2.19.2, `pywinrm` e as collections
-fixadas em `~/.local/bin`, sem `sudo`:
+O bootstrap instala `uv`, `ansible-core` 2.22.1, `cryptography` 50.0.0,
+`pywinrm` e as collections fixadas para o usuario atual, sem `sudo`:
 
 ```bash
+bash scripts/bash/bootstrap-ansible.sh --help
 bash scripts/bash/bootstrap-ansible.sh --dry-run --verbose
 bash scripts/bash/bootstrap-ansible.sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -148,7 +149,8 @@ ansible-playbook --version
 ```
 
 O `export` vale so para o terminal atual. Nas proximas sessoes, o `.profile` do
-Ubuntu ja inclui `~/.local/bin` no PATH.
+Ubuntu ja inclui `~/.local/bin` no PATH. O bootstrap requer Linux/WSL amd64,
+Bash 4.4+, `curl`, `tar` e acesso HTTPS.
 
 ### 4. Identificar o disco de dados
 

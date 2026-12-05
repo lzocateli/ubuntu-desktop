@@ -6,7 +6,8 @@ readonly SCRIPT_DIR
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 readonly REPO_ROOT
 readonly ARTIFACTS_DIR="${REPO_ROOT}/artifacts"
-readonly DEFAULT_ANSIBLE_VERSION="2.19.2"
+readonly DEFAULT_ANSIBLE_VERSION="2.22.1"
+readonly DEFAULT_CRYPTOGRAPHY_VERSION="50.0.0"
 readonly DEFAULT_PYWINRM_VERSION="0.5.0"
 readonly DEFAULT_UV_VERSION="0.8.22"
 readonly DEFAULT_COMMUNITY_GENERAL_VERSION="11.3.0"
@@ -15,6 +16,7 @@ readonly DEFAULT_ANSIBLE_POSIX_VERSION="2.1.0"
 DRY_RUN=false
 VERBOSE=false
 ANSIBLE_VERSION="${DEFAULT_ANSIBLE_VERSION}"
+CRYPTOGRAPHY_VERSION="${DEFAULT_CRYPTOGRAPHY_VERSION}"
 PYWINRM_VERSION="${DEFAULT_PYWINRM_VERSION}"
 UV_VERSION="${DEFAULT_UV_VERSION}"
 LOG_FILE=""
@@ -24,17 +26,18 @@ usage() {
   cat <<'EOF'
 Uso: bootstrap-ansible.sh [opcoes]
 
-Instala uv, ansible-core, pywinrm e as collections do projeto no usuario atual.
+Instala uv, ansible-core, cryptography, pywinrm e as collections do projeto no usuario atual.
 Requer Bash 4.4+, Linux amd64, curl, tar e acesso HTTPS. Nao usa sudo.
 
 Opcoes:
-  --ansible-version VERSAO  Versao do ansible-core (padrao: 2.19.2)
-  --pywinrm-version VERSAO Versao do pywinrm (padrao: 0.5.0)
-  --uv-version VERSAO      Versao do uv (padrao: 0.8.22)
-  --dry-run, -dryrun       Exibe o plano sem instalar
-  --verbose                Exibe detalhes adicionais
-  --help, -help, -h        Exibe esta ajuda
-  --                       Encerra o processamento de opcoes
+  --ansible-version VERSAO      Versao do ansible-core (padrao: 2.22.1)
+  --cryptography-version VERSAO Versao do cryptography (padrao: 50.0.0)
+  --pywinrm-version VERSAO      Versao do pywinrm (padrao: 0.5.0)
+  --uv-version VERSAO           Versao do uv (padrao: 0.8.22)
+  --dry-run, -dryrun            Exibe o plano sem instalar
+  --verbose                     Exibe detalhes adicionais
+  --help, -help, -h             Exibe esta ajuda
+  --                            Encerra o processamento de opcoes
 
 Codigos de saida:
   0 sucesso; 2 erro de uso; demais valores indicam falha operacional.
@@ -42,7 +45,8 @@ Codigos de saida:
 Exemplos:
   scripts/bash/bootstrap-ansible.sh --dry-run --verbose
   scripts/bash/bootstrap-ansible.sh
-  scripts/bash/bootstrap-ansible.sh --ansible-version 2.19.2
+  scripts/bash/bootstrap-ansible.sh --ansible-version 2.22.1 \
+    --cryptography-version 50.0.0
 EOF
 }
 
@@ -67,11 +71,12 @@ parse_args() {
         VERBOSE=true
         shift
         ;;
-      --ansible-version | --pywinrm-version | --uv-version)
+      --ansible-version | --cryptography-version | --pywinrm-version | --uv-version)
         (($# >= 2)) || fail_usage "A opcao $1 exige um valor."
         [[ -n "$2" && "$2" != -* ]] || fail_usage "Valor invalido para $1."
         case "$1" in
           --ansible-version) ANSIBLE_VERSION="$2" ;;
+          --cryptography-version) CRYPTOGRAPHY_VERSION="$2" ;;
           --pywinrm-version) PYWINRM_VERSION="$2" ;;
           --uv-version) UV_VERSION="$2" ;;
         esac
@@ -175,13 +180,15 @@ install_uv() {
 install_ansible() {
   local requirements="${REPO_ROOT}/ansible/requirements.yml"
   local ansible_dir="${REPO_ROOT}/ansible"
-  show_command uv tool install --force "ansible-core==${ANSIBLE_VERSION}" --with "pywinrm==${PYWINRM_VERSION}"
+  show_command uv tool install --force "ansible-core==${ANSIBLE_VERSION}" \
+    --with "cryptography==${CRYPTOGRAPHY_VERSION}" --with "pywinrm==${PYWINRM_VERSION}"
   show_command ansible-galaxy collection install --requirements-file "${requirements}"
   if [[ "${DRY_RUN}" == true ]]; then
     return
   fi
 
-  uv tool install --force "ansible-core==${ANSIBLE_VERSION}" --with "pywinrm==${PYWINRM_VERSION}"
+  uv tool install --force "ansible-core==${ANSIBLE_VERSION}" \
+    --with "cryptography==${CRYPTOGRAPHY_VERSION}" --with "pywinrm==${PYWINRM_VERSION}"
   export PATH="${HOME}/.local/bin:${PATH}"
   (
     cd -- "${ansible_dir}"
@@ -203,7 +210,7 @@ validate_installation() {
   log INFO "${uv_output}"
 
   ansible_output="$(ansible-playbook --version)"
-  [[ "${ansible_output}" == *"ansible [core ${ANSIBLE_VERSION}]"* ]] || {
+  [[ "${ansible_output}" == *"[core ${ANSIBLE_VERSION}]"* ]] || {
     log ERROR "ansible-core esperado ${ANSIBLE_VERSION}; versao instalada divergente."
     return 1
   }
@@ -230,8 +237,18 @@ validate_installation() {
   }
   log INFO "ansible.posix ${ansible_posix_version}"
 
-  local tool_dir
+  local tool_dir cryptography_version
   tool_dir="$(uv tool dir)"
+  cryptography_version="$(
+    "${tool_dir}/ansible-core/bin/python" -c \
+      'import importlib.metadata; print(importlib.metadata.version("cryptography"))'
+  )"
+  [[ "${cryptography_version}" == "${CRYPTOGRAPHY_VERSION}" ]] || {
+    log ERROR "cryptography esperado ${CRYPTOGRAPHY_VERSION}; encontrado: ${cryptography_version}"
+    return 1
+  }
+  log INFO "cryptography ${cryptography_version}"
+
   local pywinrm_version
   pywinrm_version="$("${tool_dir}/ansible-core/bin/python" -c 'import winrm; print(winrm.__version__)')"
   [[ "${pywinrm_version}" == "${PYWINRM_VERSION}" ]] || {

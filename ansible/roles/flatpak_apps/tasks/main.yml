@@ -146,6 +146,7 @@
   environment:
     HOME: "{{ ubuntu_desktop_home }}"
     XDG_CONFIG_HOME: "{{ ubuntu_desktop_home }}/.config"
+    XDG_DATA_DIRS: /var/lib/flatpak/exports/share:/usr/local/share:/usr/share
   loop:
     - text/html
     - application/xhtml+xml

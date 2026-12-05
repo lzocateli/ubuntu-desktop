@@ -451,9 +451,12 @@ pwsh -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion'
 Instale no controller pelo `uv`, sem alterar o Python do sistema:
 
 ```bash
-uv tool install --force 'ansible-core==2.19.2' --with 'pywinrm==0.5.0'
+uv tool install --force 'ansible-core==2.22.1' \
+  --with 'cryptography==50.0.0' --with 'pywinrm==0.5.0'
 ansible-playbook --version
 tool_dir="$(uv tool dir)"
+"$tool_dir/ansible-core/bin/python" -c \
+  'import importlib.metadata; print(importlib.metadata.version("cryptography"))'
 "$tool_dir/ansible-core/bin/python" -c \
   'import winrm; print(winrm.__version__)'
 ```
@@ -463,6 +466,7 @@ Instale as collections fixadas pelo projeto:
 ```bash
 ansible-galaxy collection install -r ansible/requirements.yml
 ansible-galaxy collection list community.general
+ansible-galaxy collection list ansible.posix
 ```
 
 WinRM exige configuracao segura no servidor Windows. Nao desabilite validacao de
