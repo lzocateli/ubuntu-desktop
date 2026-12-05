@@ -1,13 +1,12 @@
 ---
-- name: Criar diretorios de configuracao do usuario
+- name: Criar diretorio de autostart do usuario
   ansible.builtin.file:
-    path: "{{ ubuntu_desktop_home }}/.config/{{ item }}"
+    path: "{{ ubuntu_desktop_home }}/.config/autostart"
     state: directory
     owner: "{{ ubuntu_desktop_user }}"
     group: "{{ ubuntu_desktop_user }}"
-    mode: '0755'
-  loop: ['', autostart]
-  tags: [default_apps, autostart, display]
+    mode: '0700'
+  tags: [autostart]
 
 - name: Definir aplicativos padrao por tipo de arquivo
   community.general.ini_file:

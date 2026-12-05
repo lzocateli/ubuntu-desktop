@@ -13,7 +13,7 @@
   ansible.builtin.lineinfile:
     path: /etc/hosts
     regexp: '^127\.0\.1\.1\s'
-    line: "127.0.1.1\t{{ desktop_hostname }}"
+    line: "127.0.1.1 {{ desktop_hostname }}"
     owner: root
     group: root
     mode: '0644'
@@ -36,17 +36,24 @@
   when: desktop_locale | length > 0
   tags: [locale]
 
-- name: Definir locale padrao do sistema
-  ansible.builtin.lineinfile:
-    path: /etc/default/locale
-    regexp: '^LANG='
-    line: "LANG={{ desktop_locale }}"
-    create: true
-    owner: root
-    group: root
-    mode: '0644'
-  become: true
+# localectl respeita /etc/locale.conf e o link /etc/default/locale do Ubuntu.
+- name: Consultar locale padrao do sistema
+  ansible.builtin.command:
+    argv: [localectl, status]
+  register: desktop_locale_status
+  changed_when: false
+  check_mode: false
   when: desktop_locale | length > 0
+  tags: [locale]
+
+- name: Definir locale padrao do sistema
+  ansible.builtin.command:
+    argv: [localectl, set-locale, "LANG={{ desktop_locale }}"]
+  become: true
+  changed_when: true
+  when:
+    - desktop_locale | length > 0
+    - ("LANG=" ~ desktop_locale) not in desktop_locale_status.stdout
   tags: [locale]
 
 - name: Configurar driver de GPU
@@ -124,7 +131,7 @@
       ansible.builtin.lineinfile:
         path: /etc/fstab
         regexp: '^{{ desktop_swapfile_path | regex_escape }}\s'
-        line: "{{ desktop_swapfile_path }} none swap sw 0 0"
+        line: "{{ desktop_swapfile_path }}\tnone\tswap\tsw\t0\t0"
       become: true
 
     - name: Avisar sobre tamanho divergente do swapfile existente
