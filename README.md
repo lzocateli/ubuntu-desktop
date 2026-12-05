@@ -13,11 +13,12 @@
     - [1. Instalar Git e ferramentas de download](#1-instalar-git-e-ferramentas-de-download)
     - [2. Clonar o repositorio](#2-clonar-o-repositorio)
     - [3. Instalar o Ansible](#3-instalar-o-ansible)
-    - [4. Criar o inventario privado da maquina](#4-criar-o-inventario-privado-da-maquina)
-    - [5. Guardar a senha do sudo no Ansible Vault](#5-guardar-a-senha-do-sudo-no-ansible-vault)
-    - [6. Simular](#6-simular)
-    - [7. Aplicar](#7-aplicar)
-    - [8. Depois da primeira execucao](#8-depois-da-primeira-execucao)
+    - [4. Montar o disco de dados](#4-montar-o-disco-de-dados)
+    - [5. Criar o inventario privado da maquina](#5-criar-o-inventario-privado-da-maquina)
+    - [6. Guardar a senha do sudo no Ansible Vault](#6-guardar-a-senha-do-sudo-no-ansible-vault)
+    - [7. Simular](#7-simular)
+    - [8. Aplicar](#8-aplicar)
+    - [9. Depois da primeira execucao](#9-depois-da-primeira-execucao)
     - [Opcional: assistente de IA antes do Ansible](#opcional-assistente-de-ia-antes-do-ansible)
   - [Contrato Operacional](#contrato-operacional)
   - [Desenvolvimento e Validacao](#desenvolvimento-e-validacao)
@@ -126,7 +127,7 @@ sudo apt install -y ca-certificates curl git tar
 ### 2. Clonar o repositorio
 
 O repositorio e publico; clone por HTTPS, pois a maquina nova ainda nao tem as
-chaves SSH (o Ansible as instala a partir do 1Password no passo 7):
+chaves SSH (o Ansible as instala a partir do 1Password no passo 8):
 
 ```bash
 mkdir -p ~/projetos
@@ -149,7 +150,59 @@ ansible-playbook --version
 O `export` vale so para o terminal atual. Nas proximas sessoes, o `.profile` do
 Ubuntu ja inclui `~/.local/bin` no PATH.
 
-### 4. Criar o inventario privado da maquina
+### 4. Montar o disco de dados
+
+A pasta sincronizada do Nextcloud fica em um disco de dados proprio de cada
+maquina, montado em `/mnt/kingston`. O Ansible nao formata nem monta discos: ele
+para com erro na tag `nextcloud` se o ponto de montagem nao estiver montado.
+Faca a montagem persistente uma vez por maquina.
+
+Identifique a particao pelo modelo, tamanho e sistema de arquivos. Confira com
+cuidado: o disco do sistema tambem aparece na lista.
+
+```bash
+lsblk -o NAME,MODEL,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINTS
+```
+
+Somente para um disco **novo e vazio**, sem particao: crie uma particao ext4.
+**Isso apaga todo o conteudo do disco**; nunca execute em um disco com dados:
+
+```bash
+DISK=/dev/nvme1n1   # disco inteiro conferido no lsblk (ATENCAO)
+sudo parted --script "$DISK" mklabel gpt mkpart dados ext4 0% 100%
+sudo mkfs.ext4 -L dados "${DISK}p1"   # em discos SATA/USB a particao e "${DISK}1"
+```
+
+Registre a particao no `/etc/fstab` pelo UUID, com backup do arquivo, e monte:
+
+```bash
+PART=/dev/nvme1n1p2          # particao conferida no lsblk
+MOUNT_POINT=/mnt/kingston
+UUID=$(sudo blkid -s UUID -o value "$PART")
+FSTYPE=$(sudo blkid -s TYPE -o value "$PART")
+test -n "$UUID" && test -n "$FSTYPE"
+sudo cp -a /etc/fstab "/etc/fstab.bak.$(date +%Y%m%d%H%M%S)"
+sudo mkdir -p "$MOUNT_POINT"
+grep -q "UUID=$UUID" /etc/fstab ||
+  printf 'UUID=%s\t%s\t%s\tdefaults,nofail,x-gvfs-show\t0\t2\n' "$UUID" "$MOUNT_POINT" "$FSTYPE" |
+  sudo tee -a /etc/fstab
+sudo findmnt --verify
+sudo systemctl daemon-reload
+sudo mount "$MOUNT_POINT"
+findmnt "$MOUNT_POINT"
+```
+
+- `nofail`: a maquina inicia normalmente mesmo sem o disco.
+- `x-gvfs-show`: o disco aparece na barra lateral do Nautilus.
+- Se o GNOME ja montou o disco em `/media/...`, desmonte antes pelo Nautilus ou com
+  `udisksctl unmount -b "$PART"`.
+- Reinicie e confira com `findmnt /mnt/kingston` que a montagem persiste.
+
+Para usar outro ponto de montagem, defina `nextcloud_client_mount_point` no
+`host_vars` da maquina (passo 5); a pasta sincronizada sera `<ponto>/Nextcloud`.
+Em uma maquina sem disco de dados, aplique o playbook com `--skip-tags nextcloud`.
+
+### 5. Criar o inventario privado da maquina
 
 O inventario privado fica em `ansible/inventories/private/`, que o Git ignora.
 Crie um diretorio com o nome da maquina a partir do exemplo:
@@ -184,7 +237,7 @@ As preferencias do GNOME (fundo de tela, tema, dock, energia etc.) ja vem nos
 defaults da role `desktop` e valem para qualquer maquina; veja
 [Desktop GNOME](docs/automacao-ansible.md#desktop-gnome-e-ajustes-da-maquina).
 
-### 5. Guardar a senha do sudo no Ansible Vault
+### 6. Guardar a senha do sudo no Ansible Vault
 
 O wrapper nao pede a senha do `sudo`; ela fica em um Vault fora do repositorio,
 com permissoes restritas:
@@ -214,7 +267,7 @@ token da service account no terminal (**nunca** dentro do Vault ou do inventario
 read -r -s -p 'OP_SERVICE_ACCOUNT_TOKEN: ' OP_SERVICE_ACCOUNT_TOKEN && export OP_SERVICE_ACCOUNT_TOKEN
 ```
 
-### 6. Simular
+### 7. Simular
 
 ```bash
 bash scripts/bash/run-ansible.sh \
@@ -228,7 +281,7 @@ etapas que dependem de pacotes ainda nao instalados (downloads, SDKs .NET,
 configuracoes de aplicativos) sao informadas como pendentes ou puladas: o check
 mode nao consegue simula-las por completo.
 
-### 7. Aplicar
+### 8. Aplicar
 
 ```bash
 bash scripts/bash/run-ansible.sh \
@@ -247,13 +300,15 @@ com `--tags all --remove-snap --confirm-remove-snap`. A operacao purga `snapd`,
 bloqueia sua reinstalacao e nao tem rollback automatico; confirme antes que os
 substitutos funcionam. Veja [Remocao do Snap](docs/automacao-ansible.md#remocao-do-snap).
 
-### 8. Depois da primeira execucao
+### 9. Depois da primeira execucao
 
 1. Reinicie a maquina: carrega o driver NVIDIA, o hostname, o locale e os novos grupos.
 2. Entre na sessao GNOME: fundo de tela, dock e demais preferencias ja estarao
    aplicados, e o terminal abre com ZSH e Oh My Posh.
-3. Conclua os logins graficos que o Ansible nao faz: Nextcloud (assistente de
-   conta e pasta de sincronizacao), 1Password e, se usar, Mullvad.
+3. Abra o Nextcloud Desktop: o assistente ja vem com o servidor
+   `https://meudrive.lzoca/` e a pasta `/mnt/kingston/Nextcloud` preenchidos;
+   basta autenticar e confirmar. Faca tambem os logins do 1Password e, se usar,
+   do Mullvad.
 4. Com as chaves SSH instaladas, troque o remoto do repositorio para SSH:
 
    ```bash

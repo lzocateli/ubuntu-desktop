@@ -678,8 +678,9 @@ ansible-lint das tasks novas/base e yamllint focado passaram.
 
 ## Montagem persistente de disco
 
-O Ansible nao formata nem monta discos. Para configurar manualmente um volume
-ext4 ja existente no Ubuntu, obtenha o UUID e confirme modelo, rotulo e
+O Ansible nao formata nem monta discos. O passo a passo completo, inclusive
+para disco novo, esta no [README](../README.md#4-montar-o-disco-de-dados). Para
+configurar manualmente um volume ext4 ja existente no Ubuntu, obtenha o UUID e confirme modelo, rotulo e
 dispositivo antes de editar `/etc/fstab`:
 
 ```bash
@@ -713,9 +714,20 @@ mesmo volume em dois caminhos ao mesmo tempo.
 
 A role instala o pacote APT `nextcloud-desktop` no Ubuntu Desktop 26.04 LTS
 amd64 e prepara `/mnt/kingston/Nextcloud` para sincronizacao com
-`https://meudrive.lzoca/`. O volume precisa estar montado exatamente em
-`/mnt/kingston` antes de executar a role. A automacao nao formata, monta nem
-configura persistencia do disco.
+`https://meudrive.lzoca/`. O volume precisa estar montado em
+`nextcloud_client_mount_point` (padrao `/mnt/kingston`) antes de executar a role.
+A automacao nao formata, monta nem configura persistencia do disco; os comandos
+de montagem persistente estao no
+[README](../README.md#4-montar-o-disco-de-dados).
+
+A role tambem pre-configura o assistente de conta: grava `overrideServerUrl`,
+`overrideLocalDir` e `forceOverrideServerUrl` na secao `[General]` de
+`~/.config/Nextcloud/nextcloud.cfg` (`0600`). Ao abrir o cliente em uma maquina
+nova, o assistente ja vem com o servidor e a pasta local preenchidos; resta
+autenticar. Contas ja configuradas nao sao alteradas e nenhuma credencial e
+gravada. Desative com `nextcloud_client_preconfigure_wizard: false`; com
+`nextcloud_client_force_server_url: true`, o assistente nao permite trocar o
+servidor.
 
 A role tambem instala LibreOffice Writer (DOCX), Calc (XLSX), integracao GTK3
 com GNOME e interface pt-BR pelos repositorios APT do Ubuntu. As versoes seguem
@@ -757,16 +769,17 @@ Check mode confirma o ponto de montagem com a consulta somente leitura
 `findmnt`, simula a instalacao/pasta e pula a atualizacao do cache APT. A
 disponibilidade do pacote na origem nao e confirmada ate a execucao real. A
 simulacao nao autentica nem contacta o servidor.
-Na sessao GNOME, abra Nextcloud Desktop, informe a URL acima, autentique-se e
-selecione `/mnt/kingston/Nextcloud` como pasta local. Credenciais nao sao
+Na sessao GNOME, abra Nextcloud Desktop, confira a URL e a pasta local
+pre-preenchidas e autentique-se. Credenciais nao sao
 armazenadas pela role. Verifique que o disco tem espaco suficiente e backup
 antes da primeira sincronizacao; exclusoes e alteracoes sincronizadas no servidor
 podem propagar-se para o disco e vice-versa.
 
 A URL, a pasta local e o nome do pacote podem ser sobrescritos por
 `nextcloud_client_server_url`, `nextcloud_client_sync_directory` e
-`nextcloud_client_package`, respectivamente. O ponto de montagem permanece
-fixado em `/mnt/kingston`, e a pasta deve ser sua filha direta.
+`nextcloud_client_package`, respectivamente. O ponto de montagem
+`nextcloud_client_mount_point` pode variar por maquina (`host_vars`), e a pasta
+deve ser sua filha direta.
 
 Para acesso de escrita pelo usuario atual, ajuste a propriedade do diretorio
 somente depois de confirmar que o volume certo esta montado:
