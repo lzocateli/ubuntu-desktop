@@ -2,7 +2,7 @@
 # Ajustes especificos da maquina fisica para a role desktop. Copie para
 # host_vars/<host>.yml do inventario privado e remova o que nao se aplica.
 # Tudo aqui fica desligado nos defaults da role.
-desktop_hostname: ubuntu-workstation
+desktop_hostname: '' # ex.: carbon; vazio mantem o nome atual
 desktop_keyboard_layouts: [us+intl] # teclado ABNT2: [br]
 desktop_xkb_options: []
 desktop_fractional_scaling: false # true em telas HiDPI que usam escala 125%/150%
