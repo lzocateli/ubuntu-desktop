@@ -1,68 +1,66 @@
 ---
-- name: Validar versao e checksum do SDK .NET
+# Instala um SDK pelo DotnetScope. A CLI baixa o artefato oficial da Microsoft,
+# confere o SHA-512 publicado no metadata do release e nao reinstala versoes ja
+# presentes em ~/.dotnet. DOTNET_ROOT e PATH ficam com a role terminal
+# (--configure-env false).
+- name: Validar versao do SDK .NET
   ansible.builtin.assert:
     that:
       - host_tools_dotnet_sdk.version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
-      - host_tools_dotnet_sdk.sha512 is match('^[a-f0-9]{128}$')
 
-- name: Consultar SDK .NET no home
-  ansible.builtin.stat:
-    path: "{{ host_tools_dotnet_install_dir }}/sdk/{{ host_tools_dotnet_sdk.version }}/dotnet.dll"
-  register: host_tools_dotnet_installation
+# --dry-run e somente leitura: resolve a versao e mostra o plano sem baixar.
+- name: Planejar SDK .NET com DotnetScope em check mode
+  ansible.builtin.command:
+    argv:
+      - "{{ host_tools_dotnetscope_bin }}"
+      - install
+      - sdk
+      - "{{ host_tools_dotnet_sdk.version }}"
+      - --install-dir
+      - "{{ host_tools_dotnet_install_dir }}"
+      - --configure-env
+      - 'false'
+      - --output
+      - json
+      - --dry-run
+  register: host_tools_dotnet_sdk_plan
+  changed_when: (host_tools_dotnet_sdk_plan.stdout | from_json).status == 'planned'
+  check_mode: false
   become: false
-
-- name: Informar instalacao pendente do SDK .NET em check mode
-  ansible.builtin.debug:
-    msg: >-
-      SDK {{ host_tools_dotnet_sdk.version }} ausente em {{ host_tools_dotnet_install_dir }}.
-      Download verificado e extracao ocorrerao somente no modo real; nao foram simulados.
+  environment:
+    HOME: "{{ ubuntu_desktop_home }}"
   when:
     - ansible_check_mode
-    - not host_tools_dotnet_installation.stat.exists
+    - not host_tools_dotnetscope_pending | bool
 
-- name: Instalar SDK .NET do usuario com download verificado
-  become: false
+- name: Informar SDK .NET nao planejado sem DotnetScope
+  ansible.builtin.debug:
+    msg: >-
+      SDK {{ host_tools_dotnet_sdk.version }} sera instalado pelo DotnetScope no modo real;
+      o plano exige o DotnetScope ja instalado.
   when:
-    - not ansible_check_mode
-    - not host_tools_dotnet_installation.stat.exists
-  block:
-    - name: Criar diretorio de artefatos .NET do usuario
-      ansible.builtin.file:
-        path: "{{ host_tools_dotnet_install_dir }}/artifacts"
-        state: directory
-        owner: "{{ ubuntu_desktop_user }}"
-        group: "{{ ubuntu_desktop_user }}"
-        mode: '0700'
+    - ansible_check_mode
+    - host_tools_dotnetscope_pending | bool
 
-    - name: Criar temporario exclusivo para SDK .NET
-      ansible.builtin.tempfile:
-        state: directory
-        path: "{{ host_tools_dotnet_install_dir }}/artifacts"
-        prefix: sdk-
-      register: host_tools_dotnet_temporary
-
-    - name: Baixar SDK .NET oficial com SHA-512
-      ansible.builtin.get_url:
-        url: "https://builds.dotnet.microsoft.com/dotnet/Sdk/{{ host_tools_dotnet_sdk.version }}/{{ host_tools_dotnet_sdk_archive }}"
-        dest: "{{ host_tools_dotnet_temporary.path }}/sdk.tar.gz"
-        checksum: "sha512:{{ host_tools_dotnet_sdk.sha512 }}"
-        mode: '0600'
-      vars:
-        host_tools_dotnet_sdk_archive: "dotnet-sdk-{{ host_tools_dotnet_sdk.version }}-linux-x64.tar.gz"
-
-    - name: Extrair SDK .NET lado a lado no home
-      ansible.builtin.unarchive:
-        src: "{{ host_tools_dotnet_temporary.path }}/sdk.tar.gz"
-        dest: "{{ host_tools_dotnet_install_dir }}"
-        remote_src: true
-        owner: "{{ ubuntu_desktop_user }}"
-        group: "{{ ubuntu_desktop_user }}"
-        creates: "{{ host_tools_dotnet_install_dir }}/sdk/{{ host_tools_dotnet_sdk.version }}/dotnet.dll"
-  always:
-    - name: Remover somente temporario desta instalacao .NET
-      ansible.builtin.file:
-        path: "{{ host_tools_dotnet_temporary.path }}"
-        state: absent
-      when:
-        - host_tools_dotnet_temporary is defined
-        - host_tools_dotnet_temporary.path is defined
+- name: Instalar SDK .NET com DotnetScope
+  ansible.builtin.command:
+    argv:
+      - "{{ host_tools_dotnetscope_bin }}"
+      - install
+      - sdk
+      - "{{ host_tools_dotnet_sdk.version }}"
+      - --install-dir
+      - "{{ host_tools_dotnet_install_dir }}"
+      - --configure-env
+      - 'false'
+      - --output
+      - json
+  register: host_tools_dotnet_sdk_install
+  changed_when: (host_tools_dotnet_sdk_install.stdout | from_json).status == 'installed'
+  failed_when: >-
+    host_tools_dotnet_sdk_install.rc != 0 or
+    (host_tools_dotnet_sdk_install.stdout | from_json).status not in ['installed', 'alreadyInstalled']
+  become: false
+  environment:
+    HOME: "{{ ubuntu_desktop_home }}"
+  when: not ansible_check_mode

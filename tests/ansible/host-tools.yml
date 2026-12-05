@@ -81,33 +81,53 @@
           tags: [rtk]
       tags: [rtk]
 
-    - name: Garantir metadados verificados dos SDKs lado a lado
+    - name: Garantir versao exata do SDK LTS
       ansible.builtin.assert:
         that:
-          - host_tools_dotnet_sdks | length == 2
+          - host_tools_dotnet_sdks | length == 1
+          - host_tools_dotnet_sdk_lts_version is match('^10\\.0\\.[0-9]+$')
           - host_tools_dotnet_sdk.version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
-          - host_tools_dotnet_sdk.sha512 is match('^[a-f0-9]{128}$')
       loop: "{{ host_tools_dotnet_sdks }}"
       loop_control:
         loop_var: host_tools_dotnet_sdk
 
-    - name: Carregar contrato de instalacao .NET sem executar mutacoes
+    - name: Garantir release fixada e verificada do DotnetScope
+      ansible.builtin.assert:
+        that:
+          - host_tools_dotnetscope_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+          - host_tools_dotnetscope_sha256 is match('^[a-f0-9]{64}$')
+          - host_tools_dotnetscope_bin == ubuntu_desktop_home ~ '/.local/bin/dotnetscope'
+          - host_tools_dotnetscope_archive_url.startswith('https://github.com/lzocateli/DotnetScope/releases/download/v')
+
+    - name: Carregar contratos do DotnetScope e da instalacao .NET
       ansible.builtin.set_fact:
+        host_tools_test_dotnetscope_tasks: >-
+          {{ lookup('file', '../../ansible/roles/host_tools/tasks/dotnetscope.yml') | from_yaml }}
         host_tools_test_dotnet_tasks: >-
           {{ lookup('file', '../../ansible/roles/host_tools/tasks/dotnet-sdk.yml') | from_yaml }}
 
-    - name: Conferir protecao do download e da extracao no modo simulado
+    - name: Conferir download verificado do DotnetScope e SDK sem alterar perfis
       ansible.builtin.assert:
         that:
+          - not host_tools_test_dotnetscope_install.become
+          - "'not ansible_check_mode' in host_tools_test_dotnetscope_install.when"
+          - "'host_tools_dotnetscope_sha256' in host_tools_test_dotnetscope_download['ansible.builtin.get_url'].checksum"
           - not host_tools_test_dotnet_install.become
           - "'not ansible_check_mode' in host_tools_test_dotnet_install.when"
-          - host_tools_test_dotnet_download['ansible.builtin.get_url'].checksum.startswith('sha512:')
-          - "'creates' in host_tools_test_dotnet_extract['ansible.builtin.unarchive']"
-          - "'ubuntu_desktop_user' in host_tools_test_dotnet_extract['ansible.builtin.unarchive'].owner"
+          - "'install' in host_tools_test_dotnet_install['ansible.builtin.command'].argv"
+          - "'--configure-env' in host_tools_test_dotnet_install['ansible.builtin.command'].argv"
+          - "'--dry-run' not in host_tools_test_dotnet_install['ansible.builtin.command'].argv"
+          - "'--dry-run' in host_tools_test_dotnet_plan['ansible.builtin.command'].argv"
       vars:
-        host_tools_test_dotnet_install: "{{ host_tools_test_dotnet_tasks | last }}"
-        host_tools_test_dotnet_download: "{{ host_tools_test_dotnet_install.block[2] }}"
-        host_tools_test_dotnet_extract: "{{ host_tools_test_dotnet_install.block[3] }}"
+        host_tools_test_dotnetscope_install: >-
+          {{ host_tools_test_dotnetscope_tasks | selectattr('name', 'equalto', 'Instalar DotnetScope com download verificado') | first }}
+        host_tools_test_dotnetscope_download: >-
+          {{ host_tools_test_dotnetscope_install.block
+             | selectattr('name', 'equalto', 'Baixar pacote oficial do DotnetScope com SHA-256') | first }}
+        host_tools_test_dotnet_install: >-
+          {{ host_tools_test_dotnet_tasks | selectattr('name', 'equalto', 'Instalar SDK .NET com DotnetScope') | first }}
+        host_tools_test_dotnet_plan: >-
+          {{ host_tools_test_dotnet_tasks | selectattr('name', 'equalto', 'Planejar SDK .NET com DotnetScope em check mode') | first }}
 
     - name: Exercitar SDK ausente em check mode sem download ou extracao
       ansible.builtin.include_tasks:
@@ -115,6 +135,7 @@
       vars:
         host_tools_dotnet_install_dir: "{{ playbook_dir }}/../../artifacts/dotnet-check-mode-user/.dotnet"
         host_tools_dotnet_sdk: "{{ host_tools_dotnet_sdks | first }}"
+        host_tools_dotnetscope_pending: true
 
     - name: Consultar destino isolado apos simulacao
       ansible.builtin.stat:

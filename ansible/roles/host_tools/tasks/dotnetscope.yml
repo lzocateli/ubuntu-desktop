@@ -1,0 +1,93 @@
+---
+# DotnetScope (https://github.com/lzocateli/DotnetScope): CLI Native AOT que
+# instala os SDKs .NET no escopo do usuario, verificando o SHA-512 oficial.
+- name: Validar metadados da release DotnetScope
+  ansible.builtin.assert:
+    that:
+      - host_tools_dotnetscope_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+      - host_tools_dotnetscope_sha256 is match('^[a-f0-9]{64}$')
+      - host_tools_dotnetscope_bin.startswith(ubuntu_desktop_home ~ '/')
+
+- name: Consultar versao instalada do DotnetScope
+  ansible.builtin.command:
+    argv: ["{{ host_tools_dotnetscope_bin }}", --version]
+  register: host_tools_dotnetscope_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: false
+
+- name: Definir se o DotnetScope precisa ser instalado
+  ansible.builtin.set_fact:
+    host_tools_dotnetscope_pending: >-
+      {{ host_tools_dotnetscope_installed.rc != 0 or
+         not host_tools_dotnetscope_installed.stdout.startswith(host_tools_dotnetscope_version ~ '+') }}
+
+- name: Informar limitacao do check mode para o DotnetScope
+  ansible.builtin.debug:
+    msg: >-
+      DotnetScope {{ host_tools_dotnetscope_version }} ausente ou em outra versao. Download
+      verificado e instalacao ocorrerao somente no modo real.
+  when:
+    - ansible_check_mode
+    - host_tools_dotnetscope_pending | bool
+
+- name: Instalar DotnetScope com download verificado
+  become: false
+  when:
+    - not ansible_check_mode
+    - host_tools_dotnetscope_pending | bool
+  block:
+    - name: Criar temporario exclusivo para o DotnetScope
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: dotnetscope-
+      register: host_tools_dotnetscope_temporary
+
+    - name: Baixar pacote oficial do DotnetScope com SHA-256
+      ansible.builtin.get_url:
+        url: "{{ host_tools_dotnetscope_archive_url }}"
+        dest: "{{ host_tools_dotnetscope_temporary.path }}/dotnetscope.tar.gz"
+        checksum: "sha256:{{ host_tools_dotnetscope_sha256 }}"
+        mode: '0600'
+
+    - name: Extrair pacote do DotnetScope
+      ansible.builtin.unarchive:
+        src: "{{ host_tools_dotnetscope_temporary.path }}/dotnetscope.tar.gz"
+        dest: "{{ host_tools_dotnetscope_temporary.path }}"
+        remote_src: true
+        include: [dotnetscope]
+
+    - name: Criar diretorio de binarios do usuario
+      ansible.builtin.file:
+        path: "{{ host_tools_dotnetscope_bin | dirname }}"
+        state: directory
+        owner: "{{ ubuntu_desktop_user }}"
+        group: "{{ ubuntu_desktop_user }}"
+        mode: '0755'
+
+    - name: Instalar binario do DotnetScope
+      ansible.builtin.copy:
+        src: "{{ host_tools_dotnetscope_temporary.path }}/dotnetscope"
+        dest: "{{ host_tools_dotnetscope_bin }}"
+        remote_src: true
+        owner: "{{ ubuntu_desktop_user }}"
+        group: "{{ ubuntu_desktop_user }}"
+        mode: '0755'
+  always:
+    - name: Remover temporario do DotnetScope
+      ansible.builtin.file:
+        path: "{{ host_tools_dotnetscope_temporary.path }}"
+        state: absent
+      when: host_tools_dotnetscope_temporary.path is defined
+
+- name: Validar versao instalada do DotnetScope
+  ansible.builtin.command:
+    argv: ["{{ host_tools_dotnetscope_bin }}", --version]
+  register: host_tools_dotnetscope_validation
+  changed_when: false
+  failed_when: >-
+    host_tools_dotnetscope_validation.rc != 0 or
+    not host_tools_dotnetscope_validation.stdout.startswith(host_tools_dotnetscope_version ~ '+')
+  become: false
+  when: not ansible_check_mode
