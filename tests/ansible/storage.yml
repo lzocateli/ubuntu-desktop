@@ -1,0 +1,55 @@
+---
+- name: Validar contrato da role storage
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../../ansible/roles/storage/defaults/main.yml
+  tasks:
+    - name: Confirmar que nenhum disco e montado por padrao
+      ansible.builtin.assert:
+        that:
+          - storage_mounts == []
+          - "'nofail' in storage_default_options"
+          - "'/' in storage_forbidden_paths"
+          - "'/home' in storage_forbidden_paths"
+          - "'/mnt' in storage_forbidden_paths"
+
+    - name: Carregar tasks de montagem
+      ansible.builtin.set_fact:
+        storage_test_tasks: "{{ lookup('file', '../../ansible/roles/storage/tasks/mount.yml') | from_yaml }}"
+
+    - name: Confirmar montagem declarativa por UUID sem formatar discos
+      ansible.builtin.assert:
+        that:
+          - storage_test_mount['ansible.posix.mount'].state == 'mounted'
+          - storage_test_mount['ansible.posix.mount'].src.startswith('UUID=')
+          - storage_test_tasks | map('string') | select('search', 'mkfs|parted|wipefs|umount') | list | length == 0
+      vars:
+        storage_test_mount: >-
+          {{ storage_test_tasks | selectattr('name', 'equalto', 'Registrar disco no fstab e montar') | first }}
+
+    - name: Exercitar deteccao de conflitos no fstab
+      ansible.builtin.set_fact:
+        storage_test_conflicts: >-
+          {{ storage_test_entries
+             | selectattr('0', 'in', ['UUID=' ~ storage_test_uuid])
+             | rejectattr('1', 'equalto', storage_test_path) | list
+             + storage_test_entries
+             | selectattr('1', 'equalto', storage_test_path)
+             | rejectattr('0', 'equalto', 'UUID=' ~ storage_test_uuid) | list }}
+      vars:
+        storage_test_uuid: 11111111-2222-3333-4444-555555555555
+        storage_test_path: /mnt/dados
+        storage_test_entries: >-
+          {{ ['UUID=11111111-2222-3333-4444-555555555555 /media/antigo ext4 defaults 0 2',
+              'UUID=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee /mnt/dados ext4 defaults 0 2',
+              'UUID=ffffffff-0000-1111-2222-333333333333 / ext4 defaults 0 1']
+             | map('split') | list }}
+
+    - name: Confirmar os dois tipos de conflito
+      ansible.builtin.assert:
+        that:
+          - storage_test_conflicts | length == 2
+          - storage_test_conflicts[0][1] == '/media/antigo'
+          - storage_test_conflicts[1][0] == 'UUID=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'

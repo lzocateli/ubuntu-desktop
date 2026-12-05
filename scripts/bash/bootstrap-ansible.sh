@@ -10,6 +10,7 @@ readonly DEFAULT_ANSIBLE_VERSION="2.19.2"
 readonly DEFAULT_PYWINRM_VERSION="0.5.0"
 readonly DEFAULT_UV_VERSION="0.8.22"
 readonly DEFAULT_COMMUNITY_GENERAL_VERSION="11.3.0"
+readonly DEFAULT_ANSIBLE_POSIX_VERSION="2.1.0"
 
 DRY_RUN=false
 VERBOSE=false
@@ -217,6 +218,17 @@ validate_installation() {
     return 1
   }
   log INFO "community.general ${community_general_version}"
+
+  local ansible_posix_version
+  ansible_posix_version="$(
+    ansible-galaxy collection list ansible.posix |
+      awk '$1 == "ansible.posix" {print $2; exit}'
+  )"
+  [[ "${ansible_posix_version}" == "${DEFAULT_ANSIBLE_POSIX_VERSION}" ]] || {
+    log ERROR "ansible.posix esperado ${DEFAULT_ANSIBLE_POSIX_VERSION}; encontrado: ${ansible_posix_version:-ausente}"
+    return 1
+  }
+  log INFO "ansible.posix ${ansible_posix_version}"
 
   local tool_dir
   tool_dir="$(uv tool dir)"

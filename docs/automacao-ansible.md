@@ -61,7 +61,7 @@ Controller:
 
 - Bash 4.4+, `curl`, `tar` e acesso HTTPS.
 - `uv` 0.8.22, `ansible-core` 2.19.2 e `pywinrm` 0.5.0, instalados pelo bootstrap.
-- Collection `community.general` 11.3.0.
+- Collections `community.general` 11.3.0 e `ansible.posix` 2.1.0.
 
 Alvo:
 
@@ -282,6 +282,7 @@ de trabalho sem autorizacao.
 | `ansible/playbooks/configure-workstation.yml` | Orquestracao principal |
 | `ansible/roles/preflight/` | Validacao de SO, arquitetura e usuario |
 | `ansible/roles/base/` | Pacotes Ubuntu e terminal |
+| `ansible/roles/storage/` | Discos de dados no fstab por UUID e montagem persistente |
 | `ansible/roles/flatpak_apps/` | Flathub e aplicativos graficos |
 | `ansible/roles/nextcloud_client/` | Cliente Nextcloud e pasta de sincronizacao |
 | `ansible/roles/host_tools/` | Repositorios, DotnetScope, SDKs .NET, CLIs e Podman rootless |
@@ -318,7 +319,7 @@ bash scripts/bash/bootstrap-ansible.sh \
 ```
 
 Ao concluir, o bootstrap compara as versoes de `uv`, `ansible-core`, `pywinrm`
-e da collection `community.general` com as versoes esperadas. Uma divergencia
+e das collections `community.general` e `ansible.posix` com as versoes esperadas. Uma divergencia
 retorna falha.
 
 ## Inventario
@@ -678,37 +679,69 @@ ansible-lint das tasks novas/base e yamllint focado passaram.
 
 ## Montagem persistente de disco
 
-O Ansible nao formata nem monta discos. O passo a passo completo, inclusive
-para disco novo, esta no [README](../README.md#4-montar-o-disco-de-dados). Para
-configurar manualmente um volume ext4 ja existente no Ubuntu, obtenha o UUID e confirme modelo, rotulo e
-dispositivo antes de editar `/etc/fstab`:
+A role `storage` (tag `storage`) registra discos de dados no `/etc/fstab` pelo
+UUID e os monta com `ansible.posix.mount`. Ela roda antes da role
+`nextcloud_client`, que exige o disco montado. Os discos sao especificos de cada
+maquina e ficam em `host_vars/<host>.yml`; sem `storage_mounts`, a role nao faz nada:
 
-```bash
-lsblk -f
-sudo mkdir -p /mnt/kingston
-sudoedit /etc/fstab
+```yaml
+storage_mounts:
+  - uuid: cb2ee1fc-a783-4b55-a441-b648a24c0dc6   # lsblk -o NAME,MODEL,SIZE,FSTYPE,UUID
+    path: /mnt/kingston
+    fstype: ext4
+    options: defaults,nofail,x-gvfs-show          # opcional; este e o padrao
+    owner: lzocateli                              # opcionais: dono, grupo e modo da raiz
+    mode: '0700'
 ```
 
-Adicione uma unica linha usando o UUID conferido:
+Antes de alterar o fstab, a role confere cada disco e para com erro se:
 
-```fstab
-UUID=<UUID-CONFERIDO> /mnt/kingston ext4 defaults,nofail 0 2
-```
+- o UUID nao existir em `/dev/disk/by-uuid` (disco desconectado ou UUID errado);
+- o sistema de arquivos detectado pelo `lsblk` divergir de `fstype`;
+- o disco ja estiver montado em outro caminho (ex.: automontagem do GNOME em
+  `/media`);
+- o fstab tiver o mesmo UUID em outro caminho, ou outro dispositivo no mesmo caminho;
+- o caminho for de sistema (`/`, `/home`, `/mnt`, `/media`, `/usr`, `/var` etc.)
+  ou se repetir.
 
-Valide a entrada antes de reiniciar. Se o desktop ja montou o disco via GNOME,
-feche arquivos abertos e desmonte essa montagem antes de ativa-lo no novo caminho:
+A role nunca formata, particiona nem desmonta discos, e uma linha identica ja
+existente no fstab nao e reescrita. `nofail` deixa a maquina iniciar mesmo sem o
+disco; `x-gvfs-show` o exibe no Nautilus. Apos alterar o fstab, a role executa
+`systemctl daemon-reload`. Tipos aceitos: `storage_supported_fstypes`
+(ext4, xfs, btrfs).
 
 ```bash
-sudo findmnt --verify --verbose
-udisksctl unmount --block-device /dev/disk/by-id/ID-DO-DISCO
+bash scripts/bash/run-ansible.sh \
+  --inventory ansible/inventories/private/lab/hosts.yml \
+  --limit workstation01 --tags storage --dry-run
+```
+
+### Montagem manual, sem Ansible
+
+Para registrar um volume ext4 existente sem a role, identifique a particao pelo
+modelo e tamanho (os nomes `/dev/nvme*` podem trocar entre boots) e use o UUID:
+
+```bash
+lsblk -o NAME,MODEL,SIZE,FSTYPE,UUID,MOUNTPOINTS
+PART=/dev/nvmeXn1p1          # particao conferida agora no lsblk
+MOUNT_POINT=/mnt/kingston
+UUID=$(sudo blkid -s UUID -o value "$PART")
+FSTYPE=$(sudo blkid -s TYPE -o value "$PART")
+test -n "$UUID" && test -n "$FSTYPE"
+sudo cp -a /etc/fstab "/etc/fstab.bak.$(date +%Y%m%d%H%M%S)"
+sudo mkdir -p "$MOUNT_POINT"
+grep -q "UUID=$UUID" /etc/fstab ||
+  printf 'UUID=%s\t%s\t%s\tdefaults,nofail,x-gvfs-show\t0\t2\n' "$UUID" "$MOUNT_POINT" "$FSTYPE" |
+  sudo tee -a /etc/fstab
+sudo findmnt --verify
 sudo systemctl daemon-reload
-sudo mount /mnt/kingston
-findmnt --mountpoint /mnt/kingston
+sudo mount "$MOUNT_POINT"
+findmnt "$MOUNT_POINT"
 ```
 
-Substitua `ID-DO-DISCO` pelo link `/dev/disk/by-id` confirmado para o seu
-dispositivo. A entrada fstab passa a ser usada no proximo boot; nao monte o
-mesmo volume em dois caminhos ao mesmo tempo.
+Se o GNOME ja montou o disco em `/media/...`, desmonte antes com
+`udisksctl unmount -b "$PART"`. Nao monte o mesmo volume em dois caminhos ao
+mesmo tempo.
 
 ## Cliente Nextcloud
 
@@ -716,9 +749,9 @@ A role instala o pacote APT `nextcloud-desktop` no Ubuntu Desktop 26.04 LTS
 amd64 e prepara `/mnt/kingston/Nextcloud` para sincronizacao com
 `https://meudrive.lzoca/`. O volume precisa estar montado em
 `nextcloud_client_mount_point` (padrao `/mnt/kingston`) antes de executar a role.
-A automacao nao formata, monta nem configura persistencia do disco; os comandos
-de montagem persistente estao no
-[README](../README.md#4-montar-o-disco-de-dados).
+A montagem persistente e feita pela role `storage`
+([Montagem persistente de disco](#montagem-persistente-de-disco)); esta role apenas
+confere se o disco esta montado.
 
 A role tambem pre-configura o assistente de conta: grava `overrideServerUrl`,
 `overrideLocalDir` e `forceOverrideServerUrl` na secao `[General]` de
@@ -1278,6 +1311,7 @@ Dados removidos nao possuem rollback automatico.
 | --- | --- |
 | `preflight` | Validacoes do alvo |
 | `base` | Pacotes Ubuntu e terminal |
+| `storage` | Discos de dados de `storage_mounts` no fstab e montados |
 | `flatpak` | Flathub e aplicativos |
 | `nextcloud` | Cliente Nextcloud Desktop, pasta de sincronizacao e LibreOffice Writer/Calc |
 | `host_tools` | Podman rootless, SDKs e CLIs |
