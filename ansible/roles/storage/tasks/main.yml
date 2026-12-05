@@ -1,0 +1,37 @@
+---
+- name: Validar declaracao dos discos de dados
+  ansible.builtin.assert:
+    that:
+      - storage_mount.uuid is defined
+      - storage_mount.uuid is match('^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4})$')
+      - storage_mount.path is defined
+      - storage_mount.path is match('^/[^/].*[^/]$')
+      - storage_mount.path | normpath == storage_mount.path
+      - storage_mount.path not in storage_forbidden_paths
+      - storage_mount.fstype is defined
+      - storage_mount.fstype in storage_supported_fstypes
+    fail_msg: >-
+      Entrada invalida em storage_mounts: informe uuid, path absoluto dedicado
+      (ex.: /mnt/kingston, sem barra final e fora de {{ storage_forbidden_paths | join(', ') }})
+      e fstype entre {{ storage_supported_fstypes | join(', ') }}.
+  loop: "{{ storage_mounts }}"
+  loop_control:
+    loop_var: storage_mount
+    label: "{{ storage_mount.path | default('?') }}"
+
+- name: Validar caminhos e UUIDs unicos
+  ansible.builtin.assert:
+    that:
+      - storage_mounts | map(attribute='path') | unique | length == storage_mounts | length
+      - storage_mounts | map(attribute='uuid') | map('lower') | unique | length == storage_mounts | length
+    fail_msg: Cada disco e cada ponto de montagem devem aparecer uma unica vez em storage_mounts.
+
+- name: Montar discos de dados
+  ansible.builtin.include_tasks:
+    file: mount.yml
+    apply:
+      tags: [storage]
+  loop: "{{ storage_mounts }}"
+  loop_control:
+    loop_var: storage_mount
+    label: "{{ storage_mount.path }}"

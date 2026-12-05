@@ -157,8 +157,8 @@ defaults da role.
 | 1Password Desktop | Repositorio oficial | `1password --version` |
 | 1Password CLI | Funcao e wrapper `~/.local/bin/op` usam imagem DevOps publica via Podman; sem pacote CLI nativo | `op --version` |
 | Visual Studio Code | Pacote `code` pelo repositorio Microsoft no host | `code --version`; atualizacao pelo APT |
-| .NET SDK 8 | Arquivo oficial Microsoft fixado por versao e SHA-512 em `~/.dotnet` | `~/.dotnet/dotnet --list-sdks` |
-| .NET SDK 10 | Arquivo oficial Microsoft fixado por versao e SHA-512 no mesmo `~/.dotnet` | `dotnet --version` no projeto com `global.json` |
+| DotnetScope | Binario Native AOT da release fixada, verificado por SHA-256, em `~/.local/bin` | `dotnetscope --version` |
+| .NET SDK 10 (LTS) | Instalado pelo DotnetScope do arquivo oficial Microsoft (SHA-512 verificado) em `~/.dotnet` | `dotnet --version` no projeto com `global.json` |
 | Certificado HTTPS .NET | `openssl`, `libnss3-tools` e trust por usuario | `dotnet dev-certs https --check --trust` |
 
 ### OBS Studio
@@ -209,16 +209,14 @@ O pacote Mullvad fornece aplicativo grafico e `mullvad` CLI, mas a role nao
 informa numero de conta, inicia sessao nem conecta a VPN. A instalacao do Chrome
 e do Mullvad adiciona repositorios APT oficiais dedicados.
 
-No Ubuntu 26.04, a role instala os SDKs 8.0.425 e 10.0.402 dos arquivos oficiais
-Linux x64 com SHA-512 verificado, lado a lado em `~/.dotnet`, pertencente ao
-usuario do desktop. Nao instala SDK pelo APT nem cria um comando `dotnet8`.
+No Ubuntu 26.04, a role instala o DotnetScope e, com ele, o SDK LTS 10.0.404
+do arquivo oficial Linux x64 com SHA-512 verificado em `~/.dotnet`, pertencente ao usuario do desktop. Nao instala SDK pelo APT nem cria um comando `dotnet8`.
 A role `terminal` prioriza `~/.dotnet` no PATH e define `DOTNET_ROOT`.
 Selecione a versao de cada projeto com `global.json`; veja o
 [procedimento operacional](automacao-ansible.md#sdks-net-por-usuario-e-globaljson).
-Atualize versao e hash juntos nos defaults ou na lista `host_tools_dotnet_sdks`.
-Instalacoes antigas do sistema nao sao removidas automaticamente. O .NET 8
-encerra suporte em 10/11/2026; mantenha-o somente enquanto houver projetos que
-precisem dele.
+Atualize as versoes nos defaults ou na lista `host_tools_dotnet_sdks`; o DotnetScope obtem e confere o hash oficial.
+Instalacoes antigas nao sao removidas automaticamente. O .NET 8 saiu de suporte
+em 10/11/2026 e nao e mais instalado por padrao.
 
 ### Atualizacoes do Visual Studio Code
 
@@ -304,15 +302,16 @@ na sessao atual. Eles apenas listam arquivos e nao exigem privilegios nem Podman
 
 Estas ferramentas executam no controller Linux/WSL e nao sao aplicativos do
 desktop alvo. O [bootstrap](../scripts/bash/bootstrap-ansible.sh) instala e
-valida `uv`, `ansible-core` 2.22.1, `cryptography` 50.0.0, `pywinrm` 0.5.0 e a
-collection `community.general` 11.3.0. O bootstrap compara as versoes esperadas.
+valida `uv`, `ansible-core` 2.22.1, `cryptography` 50.0.0, `pywinrm` 0.5.0 e as
+collections `community.general` 11.3.0 e `ansible.posix` 2.1.0. O bootstrap
+compara as versoes esperadas.
 
 ## Limites da validacao
 
 - Comandos e metadados comprovam instalacao, nao login em servicos externos.
 - Aplicativos graficos precisam ser abertos em uma sessao GNOME real.
 - Remmina e Podman precisam de testes funcionais conforme hardware e rede.
-- Montagens persistentes de discos sao configuradas fora do Ansible, diretamente no alvo.
+- Discos de dados sao montados pela role `storage` a partir de `storage_mounts`; o Ansible nao formata nem particiona discos.
 - O Ansible precisa acessar o documento como o usuario durante a aplicacao real.
 - Check mode remoto, primeira aplicacao e segunda aplicacao com `changed=0`
   permanecem obrigatorios em VM descartavel autorizada.

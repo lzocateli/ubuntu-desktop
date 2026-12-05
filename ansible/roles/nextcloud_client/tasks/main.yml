@@ -3,12 +3,13 @@
   ansible.builtin.assert:
     that:
       - nextcloud_client_server_url.startswith('https://')
-      - nextcloud_client_mount_point == '/mnt/kingston'
+      - nextcloud_client_mount_point is match('^/[^/]')
+      - nextcloud_client_mount_point not in ['/', '/home', '/mnt', '/media']
       - nextcloud_client_sync_directory | dirname == nextcloud_client_mount_point
       - nextcloud_client_sync_directory != nextcloud_client_mount_point
     fail_msg: >-
-      Configure uma URL HTTPS e uma pasta de sincronizacao filha direta do
-      ponto de montagem /mnt/kingston.
+      Configure uma URL HTTPS, um ponto de montagem absoluto dedicado (ex.:
+      /mnt/kingston) e uma pasta de sincronizacao filha direta dele.
 
 - name: Confirmar que o disco Kingston ja esta montado
   ansible.builtin.command:
@@ -64,6 +65,36 @@
     group: "{{ ubuntu_desktop_user }}"
     mode: '0750'
   become: true
+
+- name: Pre-configurar assistente de conta do Nextcloud
+  when: nextcloud_client_preconfigure_wizard | bool
+  block:
+    - name: Criar diretorio de configuracao do Nextcloud
+      ansible.builtin.file:
+        path: "{{ nextcloud_client_config_path | dirname }}"
+        state: directory
+        owner: "{{ ubuntu_desktop_user }}"
+        group: "{{ ubuntu_desktop_user }}"
+        mode: '0700'
+
+    # Chaves lidas pelo cliente ao abrir o assistente. Contas ja configuradas
+    # nao sao alteradas; nenhuma credencial e gravada.
+    - name: Definir servidor e pasta local do assistente do Nextcloud
+      community.general.ini_file:
+        path: "{{ nextcloud_client_config_path }}"
+        section: General
+        option: "{{ item.option }}"
+        value: "{{ item.value }}"
+        owner: "{{ ubuntu_desktop_user }}"
+        group: "{{ ubuntu_desktop_user }}"
+        mode: '0600'
+        no_extra_spaces: true
+      loop:
+        - {option: overrideServerUrl, value: "{{ nextcloud_client_server_url }}"}
+        - {option: overrideLocalDir, value: "{{ nextcloud_client_sync_directory }}"}
+        - {option: forceOverrideServerUrl, value: "{{ nextcloud_client_force_server_url | bool | string | lower }}"}
+      loop_control:
+        label: "{{ item.option }}"
 
 - name: Validar instalacao do cliente Nextcloud
   ansible.builtin.command:

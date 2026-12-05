@@ -35,7 +35,7 @@
   - [Oh My Posh](#oh-my-posh)
   - [Oh My Zsh](#oh-my-zsh)
   - [MesloLGM Nerd Font](#meslolgm-nerd-font)
-  - [.NET 8 e .NET 10](#net-8-e-net-10)
+  - [.NET 10 LTS](#net-10-lts)
   - [Visual Studio Code](#visual-studio-code)
   - [Validacao consolidada](#validacao-consolidada)
   - [Riscos e recuperacao](#riscos-e-recuperacao)
@@ -456,6 +456,8 @@ uv tool install --force 'ansible-core==2.22.1' \
 ansible-playbook --version
 tool_dir="$(uv tool dir)"
 "$tool_dir/ansible-core/bin/python" -c \
+  'import importlib.metadata; print(importlib.metadata.version("cryptography"))'
+"$tool_dir/ansible-core/bin/python" -c \
   'import winrm; print(winrm.__version__)'
 ```
 
@@ -464,6 +466,7 @@ Instale as collections fixadas pelo projeto:
 ```bash
 ansible-galaxy collection install -r ansible/requirements.yml
 ansible-galaxy collection list community.general
+ansible-galaxy collection list ansible.posix
 ```
 
 WinRM exige configuracao segura no servidor Windows. Nao desabilite validacao de
@@ -665,10 +668,11 @@ A role Ansible configura o perfil padrao do Tilix como `MesloLGM Nerd Font Mono
 12`. Feche e abra uma nova sessao do Tilix para carregar a fonte; perfis
 adicionais continuam independentes.
 
-## .NET 8 e .NET 10
+## .NET 10 LTS
 
-No Ubuntu Desktop 26.04 LTS amd64, a automacao instala os SDKs 8.0.425 e
-10.0.402 no home do usuario, lado a lado em `~/.dotnet`, a partir de arquivos
+No Ubuntu Desktop 26.04 LTS amd64, a automacao instala o SDK 10.0.404, o
+mais recente do canal LTS, no home do usuario em `~/.dotnet`, com o
+[DotnetScope](https://github.com/lzocateli/DotnetScope), a partir de arquivos
 oficiais Microsoft verificados por SHA-512. Nao instale SDKs pelo APT para
 este fluxo. Aplique as roles `host_tools` e `terminal` conforme o
 [procedimento operacional](automacao-ansible.md#sdks-net-por-usuario-e-globaljson)
@@ -684,11 +688,12 @@ dotnet dev-certs https --trust
 dotnet dev-certs https --check --trust
 ```
 
-Use sempre `dotnet` para ambas as versoes e mantenha `global.json` na raiz de
+Use sempre `dotnet` para todas as versoes e mantenha `global.json` na raiz de
 cada repositorio com a versao completa do SDK. `rollForward: disable` exige a
 versao exata ja instalada; `global.json` nao baixa SDKs. Confira a selecao com
 `dotnet --version` dentro do projeto. Instalacoes antigas do sistema nao sao
-removidas automaticamente. O .NET 8 encerra suporte em 10/11/2026. A confianca do certificado
+removidas automaticamente. O .NET 8 saiu de suporte em 10/11/2026 e nao e mais
+instalado por padrao. A confianca do certificado
 e configurada para o usuario, nunca para `root`. A automacao tambem persiste em
 Bash e ZSH:
 

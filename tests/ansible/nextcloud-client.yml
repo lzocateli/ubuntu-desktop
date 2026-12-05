@@ -3,6 +3,8 @@
   hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    ubuntu_desktop_home: /home/tester
   vars_files:
     - ../../ansible/roles/nextcloud_client/defaults/main.yml
   tasks:
@@ -20,6 +22,8 @@
           - "'libreoffice-calc' in nextcloud_client_libreoffice_packages"
           - "'libreoffice-gtk3' in nextcloud_client_libreoffice_packages"
           - "'libreoffice-l10n-pt-br' in nextcloud_client_libreoffice_packages"
+          - nextcloud_client_preconfigure_wizard | bool
+          - not nextcloud_client_force_server_url | bool
 
     - name: Carregar tasks para conferir contrato de instalacao e simulacao
       ansible.builtin.set_fact:
@@ -38,5 +42,23 @@
           {{
             nextcloud_client_test_tasks
             | selectattr('name', 'equalto', 'Instalar cliente Nextcloud Desktop e editores locais')
+            | first
+          }}
+
+    - name: Conferir pre-configuracao do assistente sem credenciais
+      ansible.builtin.assert:
+        that:
+          - nextcloud_client_config_path == '/home/tester/.config/Nextcloud/nextcloud.cfg'
+          - nextcloud_client_test_wizard_ini['community.general.ini_file'].section == 'General'
+          - nextcloud_client_test_wizard_ini['community.general.ini_file'].mode == '0600'
+          - nextcloud_client_test_wizard_ini.loop | map(attribute='option') | list
+            == ['overrideServerUrl', 'overrideLocalDir', 'forceOverrideServerUrl']
+      vars:
+        nextcloud_client_test_wizard_ini: >-
+          {{
+            (nextcloud_client_test_tasks
+             | selectattr('name', 'equalto', 'Pre-configurar assistente de conta do Nextcloud')
+             | first).block
+            | selectattr('name', 'equalto', 'Definir servidor e pasta local do assistente do Nextcloud')
             | first
           }}

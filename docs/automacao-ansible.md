@@ -63,7 +63,7 @@ Controller:
 - `uv` 0.8.22, `ansible-core` 2.22.1, `cryptography` 50.0.0 e `pywinrm` 0.5.0,
   instalados pelo bootstrap. O pino de `cryptography` evita a deprecacao de DSA
   introduzida na serie 51 enquanto o `ansible-core` ainda importa esse modulo.
-- Collection `community.general` 11.3.0.
+- Collections `community.general` 11.3.0 e `ansible.posix` 2.1.0.
 
 Alvo:
 
@@ -284,9 +284,10 @@ de trabalho sem autorizacao.
 | `ansible/playbooks/configure-workstation.yml` | Orquestracao principal |
 | `ansible/roles/preflight/` | Validacao de SO, arquitetura e usuario |
 | `ansible/roles/base/` | Pacotes Ubuntu e terminal |
+| `ansible/roles/storage/` | Discos de dados no fstab por UUID e montagem persistente |
 | `ansible/roles/flatpak_apps/` | Flathub e aplicativos graficos |
 | `ansible/roles/nextcloud_client/` | Cliente Nextcloud e pasta de sincronizacao |
-| `ansible/roles/host_tools/` | Repositorios, SDKs, CLIs e Podman rootless |
+| `ansible/roles/host_tools/` | Repositorios, DotnetScope, SDKs .NET, CLIs e Podman rootless |
 | `ansible/roles/terminal/` | uv, ZSH, Oh My Posh, Oh My Zsh e fonte |
 | `ansible/roles/terminal/files/atomic.omp.json` | Tema customizado Oh My Posh utilizado pelo ZSH |
 | `ansible/roles/desktop/` | Preferencias GNOME (fundo de tela, aparencia, dock, energia...) e ajustes de sistema por host |
@@ -321,8 +322,8 @@ bash scripts/bash/bootstrap-ansible.sh \
 ```
 
 Ao concluir, o bootstrap compara as versoes de `uv`, `ansible-core`,
-`cryptography`, `pywinrm` e da collection `community.general` com as versoes
-esperadas. Uma divergencia retorna falha.
+`cryptography`, `pywinrm` e das collections `community.general` e
+`ansible.posix` com as versoes esperadas. Uma divergencia retorna falha.
 
 ## Inventario
 
@@ -524,11 +525,12 @@ eventual criacao/confianca do certificado ocorrem somente no modo real.
 
 ### SDKs .NET por usuario e global.json
 
-No Ubuntu Desktop 26.04 LTS amd64, `host_tools` instala os SDKs 8.0.425 e
-10.0.402 lado a lado em `{{ ubuntu_desktop_home }}/.dotnet` (por padrao,
-`/home/lzocateli/.dotnet`). Os arquivos Linux x64 oficiais sao verificados por
-SHA-512 antes da extracao, sem `sudo` para instalar os SDKs. O comando e sempre
-`dotnet`; nao e necessario alternar para `dotnet8`. Os SDKs ficam em
+No Ubuntu Desktop 26.04 LTS amd64, `host_tools` instala o SDK 10.0.404,
+o mais recente do canal LTS 10.0, em `{{ ubuntu_desktop_home }}/.dotnet` (por
+padrao, `/home/lzocateli/.dotnet`). Os arquivos Linux x64 oficiais sao
+verificados por SHA-512 antes da extracao, sem `sudo` para instalar os SDKs. O
+comando e sempre `dotnet`; outras versoes adicionadas a lista ficam lado a lado
+na mesma raiz. Os SDKs ficam em
 `~/.dotnet/sdk/<versao>`, os runtimes em `~/.dotnet/shared/` e as ferramentas
 globais em `~/.dotnet/tools/` quando instaladas pelo usuario.
 
@@ -562,19 +564,20 @@ atualizar o ambiente herdado; extensoes podem ter runtimes proprios, que nao
 sao gerenciados por esta role.
 
 Em cada repositorio de projeto, crie ou edite conscientemente um `global.json`
-na raiz e versione-o junto do codigo. Exemplo de selecao exata do SDK 8:
+na raiz e versione-o junto do codigo. Exemplo de selecao do SDK LTS:
 
 ```json
 {
   "sdk": {
-    "version": "8.0.425",
-    "rollForward": "disable",
+    "version": "10.0.404",
+    "rollForward": "latestPatch",
     "allowPrerelease": false
   }
 }
 ```
 
-Para um projeto .NET 10, use `"version": "10.0.402"`. Verifique executando
+Com `latestPatch`, patches mais novos da mesma feature band tambem sao aceitos;
+para fixar exatamente a versao, use `"rollForward": "disable"`. Verifique executando
 `dotnet --version` dentro da pasta do projeto. O resolvedor procura `global.json`
 no diretorio atual e nos ancestrais; fora de uma selecao explicita, normalmente
 usa o maior SDK instalado. Com `rollForward: disable`, um SDK ausente causa
@@ -582,13 +585,23 @@ falha em vez de selecionar outra versao. Para aceitar patches da mesma feature
 band, escolha explicitamente `latestPatch`. `global.json` **nao instala SDKs**
 e nao altera o `TargetFramework` do `.csproj`.
 
+Os SDKs sao instalados pelo [DotnetScope](https://github.com/lzocateli/DotnetScope)
+(`~/.local/bin/dotnetscope`, release fixada por versao e SHA-256 em
+`host_tools_dotnetscope_version`/`host_tools_dotnetscope_sha256`). Para cada
+item, a role executa `dotnetscope install sdk <versao> --configure-env false`:
+a CLI baixa o arquivo oficial Microsoft, confere o SHA-512 publicado nos
+metadados do release e nao reinstala versoes ja presentes em `~/.dotnet`.
+`DOTNET_ROOT` e PATH continuam com a role `terminal`. Em check mode, a role usa
+`dotnetscope install --dry-run`, que resolve a versao sem baixar nada.
+
 Para adicionar ou atualizar SDKs, ajuste `host_tools_dotnet_sdks` no inventario
-com objetos `version` e `sha512` obtidos dos metadados oficiais Microsoft, ou
-atualize os pares `host_tools_dotnet_sdk8_version`/`host_tools_dotnet_sdk8_sha512`
-e `host_tools_dotnet_sdk10_version`/`host_tools_dotnet_sdk10_sha512` nos defaults.
-Use versoes completas estaveis; nao use canais flutuantes. Instale primeiro o
-SDK requerido e so entao atualize o `global.json`. O .NET 8 encerra suporte em
-10/11/2026; planeje a migracao dos projetos que ainda o exigem.
+(lista de objetos `version`) ou `host_tools_dotnet_sdk_lts_version` nos
+defaults; para manter outra versao lado a lado, acrescente-a a lista. Use versoes completas estaveis;
+nao use canais flutuantes. Para listar as versoes disponiveis, use
+`dotnetscope list --available 10.0`. Instale primeiro o
+SDK requerido e so entao atualize o `global.json`. O .NET 8 saiu de suporte em
+10/11/2026 e nao e mais instalado por padrao; projetos que ainda o exigem
+precisam de `host_tools_dotnet_sdks` estendido no inventario.
 
 **Migracao e recuperacao:** a instalacao normal nao remove .NET anterior.
 As tags `dotnet` e `dotnet_env` instalam somente os SDKs do usuario e atualizam
@@ -669,44 +682,88 @@ ansible-lint das tasks novas/base e yamllint focado passaram.
 
 ## Montagem persistente de disco
 
-O Ansible nao formata nem monta discos. Para configurar manualmente um volume
-ext4 ja existente no Ubuntu, obtenha o UUID e confirme modelo, rotulo e
-dispositivo antes de editar `/etc/fstab`:
+A role `storage` (tag `storage`) registra discos de dados no `/etc/fstab` pelo
+UUID e os monta com `ansible.posix.mount`. Ela roda antes da role
+`nextcloud_client`, que exige o disco montado. Os discos sao especificos de cada
+maquina e ficam em `host_vars/<host>.yml`; sem `storage_mounts`, a role nao faz nada:
 
-```bash
-lsblk -f
-sudo mkdir -p /mnt/kingston
-sudoedit /etc/fstab
+```yaml
+storage_mounts:
+  - uuid: cb2ee1fc-a783-4b55-a441-b648a24c0dc6   # lsblk -o NAME,MODEL,SIZE,FSTYPE,UUID
+    path: /mnt/kingston
+    fstype: ext4
+    options: defaults,nofail,x-gvfs-show          # opcional; este e o padrao
+    owner: lzocateli                              # opcionais: dono, grupo e modo da raiz
+    mode: '0700'
 ```
 
-Adicione uma unica linha usando o UUID conferido:
+Antes de alterar o fstab, a role confere cada disco e para com erro se:
 
-```fstab
-UUID=<UUID-CONFERIDO> /mnt/kingston ext4 defaults,nofail 0 2
-```
+- o UUID nao existir em `/dev/disk/by-uuid` (disco desconectado ou UUID errado);
+- o sistema de arquivos detectado pelo `lsblk` divergir de `fstype`;
+- o disco ja estiver montado em outro caminho (ex.: automontagem do GNOME em
+  `/media`);
+- o fstab tiver o mesmo UUID em outro caminho, ou outro dispositivo no mesmo caminho;
+- o caminho for de sistema (`/`, `/home`, `/mnt`, `/media`, `/usr`, `/var` etc.)
+  ou se repetir.
 
-Valide a entrada antes de reiniciar. Se o desktop ja montou o disco via GNOME,
-feche arquivos abertos e desmonte essa montagem antes de ativa-lo no novo caminho:
+A role nunca formata, particiona nem desmonta discos, e uma linha identica ja
+existente no fstab nao e reescrita. `nofail` deixa a maquina iniciar mesmo sem o
+disco; `x-gvfs-show` o exibe no Nautilus. Apos alterar o fstab, a role executa
+`systemctl daemon-reload`. Tipos aceitos: `storage_supported_fstypes`
+(ext4, xfs, btrfs).
 
 ```bash
-sudo findmnt --verify --verbose
-udisksctl unmount --block-device /dev/disk/by-id/ID-DO-DISCO
+bash scripts/bash/run-ansible.sh \
+  --inventory ansible/inventories/private/lab/hosts.yml \
+  --limit workstation01 --tags storage --dry-run
+```
+
+### Montagem manual, sem Ansible
+
+Para registrar um volume ext4 existente sem a role, identifique a particao pelo
+modelo e tamanho (os nomes `/dev/nvme*` podem trocar entre boots) e use o UUID:
+
+```bash
+lsblk -o NAME,MODEL,SIZE,FSTYPE,UUID,MOUNTPOINTS
+PART=/dev/nvmeXn1p1          # particao conferida agora no lsblk
+MOUNT_POINT=/mnt/kingston
+UUID=$(sudo blkid -s UUID -o value "$PART")
+FSTYPE=$(sudo blkid -s TYPE -o value "$PART")
+test -n "$UUID" && test -n "$FSTYPE"
+sudo cp -a /etc/fstab "/etc/fstab.bak.$(date +%Y%m%d%H%M%S)"
+sudo mkdir -p "$MOUNT_POINT"
+grep -q "UUID=$UUID" /etc/fstab ||
+  printf 'UUID=%s\t%s\t%s\tdefaults,nofail,x-gvfs-show\t0\t2\n' "$UUID" "$MOUNT_POINT" "$FSTYPE" |
+  sudo tee -a /etc/fstab
+sudo findmnt --verify
 sudo systemctl daemon-reload
-sudo mount /mnt/kingston
-findmnt --mountpoint /mnt/kingston
+sudo mount "$MOUNT_POINT"
+findmnt "$MOUNT_POINT"
 ```
 
-Substitua `ID-DO-DISCO` pelo link `/dev/disk/by-id` confirmado para o seu
-dispositivo. A entrada fstab passa a ser usada no proximo boot; nao monte o
-mesmo volume em dois caminhos ao mesmo tempo.
+Se o GNOME ja montou o disco em `/media/...`, desmonte antes com
+`udisksctl unmount -b "$PART"`. Nao monte o mesmo volume em dois caminhos ao
+mesmo tempo.
 
 ## Cliente Nextcloud
 
 A role instala o pacote APT `nextcloud-desktop` no Ubuntu Desktop 26.04 LTS
 amd64 e prepara `/mnt/kingston/Nextcloud` para sincronizacao com
-`https://meudrive.lzoca/`. O volume precisa estar montado exatamente em
-`/mnt/kingston` antes de executar a role. A automacao nao formata, monta nem
-configura persistencia do disco.
+`https://meudrive.lzoca/`. O volume precisa estar montado em
+`nextcloud_client_mount_point` (padrao `/mnt/kingston`) antes de executar a role.
+A montagem persistente e feita pela role `storage`
+([Montagem persistente de disco](#montagem-persistente-de-disco)); esta role apenas
+confere se o disco esta montado.
+
+A role tambem pre-configura o assistente de conta: grava `overrideServerUrl`,
+`overrideLocalDir` e `forceOverrideServerUrl` na secao `[General]` de
+`~/.config/Nextcloud/nextcloud.cfg` (`0600`). Ao abrir o cliente em uma maquina
+nova, o assistente ja vem com o servidor e a pasta local preenchidos; resta
+autenticar. Contas ja configuradas nao sao alteradas e nenhuma credencial e
+gravada. Desative com `nextcloud_client_preconfigure_wizard: false`; com
+`nextcloud_client_force_server_url: true`, o assistente nao permite trocar o
+servidor.
 
 A role tambem instala LibreOffice Writer (DOCX), Calc (XLSX), integracao GTK3
 com GNOME e interface pt-BR pelos repositorios APT do Ubuntu. As versoes seguem
@@ -748,16 +805,17 @@ Check mode confirma o ponto de montagem com a consulta somente leitura
 `findmnt`, simula a instalacao/pasta e pula a atualizacao do cache APT. A
 disponibilidade do pacote na origem nao e confirmada ate a execucao real. A
 simulacao nao autentica nem contacta o servidor.
-Na sessao GNOME, abra Nextcloud Desktop, informe a URL acima, autentique-se e
-selecione `/mnt/kingston/Nextcloud` como pasta local. Credenciais nao sao
+Na sessao GNOME, abra Nextcloud Desktop, confira a URL e a pasta local
+pre-preenchidas e autentique-se. Credenciais nao sao
 armazenadas pela role. Verifique que o disco tem espaco suficiente e backup
 antes da primeira sincronizacao; exclusoes e alteracoes sincronizadas no servidor
 podem propagar-se para o disco e vice-versa.
 
 A URL, a pasta local e o nome do pacote podem ser sobrescritos por
 `nextcloud_client_server_url`, `nextcloud_client_sync_directory` e
-`nextcloud_client_package`, respectivamente. O ponto de montagem permanece
-fixado em `/mnt/kingston`, e a pasta deve ser sua filha direta.
+`nextcloud_client_package`, respectivamente. O ponto de montagem
+`nextcloud_client_mount_point` pode variar por maquina (`host_vars`), e a pasta
+deve ser sua filha direta.
 
 Para acesso de escrita pelo usuario atual, ajuste a propriedade do diretorio
 somente depois de confirmar que o volume certo esta montado:
@@ -1132,7 +1190,7 @@ Variaveis principais:
 | `flatpak_apps_install_firefox` | `false` | Instala Firefox Flatpak |
 | `host_tools_install_1password` | `true` | Instala Desktop; CLI em container pela role terminal |
 | `host_tools_dotnet_install_dir` | `{{ ubuntu_desktop_home }}/.dotnet` | Destino por usuario, validado pela role |
-| `host_tools_dotnet_sdks` | SDKs 8.0.425 e 10.0.402 com SHA-512 | Versoes instaladas lado a lado, sem remover as anteriores |
+| `host_tools_dotnet_sdks` | SDK LTS 10.0.404 | Versoes instaladas pelo DotnetScope lado a lado, sem remover as anteriores |
 | `host_tools_configure_dotnet_dev_certificate` | `true` | Cria e confia no certificado HTTPS .NET do usuario |
 | `terminal_configure_zsh` | `true` | Configura e define ZSH como shell |
 | `terminal_configure_claude_tmux` | `true` | Instala `claude-tmux` e os aliases `cl`, `clc` e `clr` |
@@ -1256,6 +1314,7 @@ Dados removidos nao possuem rollback automatico.
 | --- | --- |
 | `preflight` | Validacoes do alvo |
 | `base` | Pacotes Ubuntu e terminal |
+| `storage` | Discos de dados de `storage_mounts` no fstab e montados |
 | `flatpak` | Flathub e aplicativos |
 | `nextcloud` | Cliente Nextcloud Desktop, pasta de sincronizacao e LibreOffice Writer/Calc |
 | `host_tools` | Podman rootless, SDKs e CLIs |
