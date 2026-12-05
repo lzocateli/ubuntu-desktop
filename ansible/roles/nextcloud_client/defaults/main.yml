@@ -1,8 +1,16 @@
 ---
 nextcloud_client_server_url: https://meudrive.lzoca/
+# Ponto de montagem do disco de dados, individual de cada maquina. A montagem
+# persistente e manual (README, passo "Montar o disco de dados").
 nextcloud_client_mount_point: /mnt/kingston
 nextcloud_client_sync_directory: "{{ nextcloud_client_mount_point }}/Nextcloud"
 nextcloud_client_package: nextcloud-desktop
+# Preenche servidor e pasta local no assistente de conta do cliente
+# (overrideServerUrl/overrideLocalDir em ~/.config/Nextcloud/nextcloud.cfg).
+nextcloud_client_preconfigure_wizard: true
+# true bloqueia a troca do servidor no assistente.
+nextcloud_client_force_server_url: false
+nextcloud_client_config_path: "{{ ubuntu_desktop_home }}/.config/Nextcloud/nextcloud.cfg"
 nextcloud_client_install_libreoffice: true
 nextcloud_client_libreoffice_packages:
   - libreoffice-writer
