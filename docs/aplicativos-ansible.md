@@ -304,8 +304,8 @@ na sessao atual. Eles apenas listam arquivos e nao exigem privilegios nem Podman
 
 Estas ferramentas executam no controller Linux/WSL e nao sao aplicativos do
 desktop alvo. O [bootstrap](../scripts/bash/bootstrap-ansible.sh) instala e
-valida `uv`, `ansible-core` 2.19.2, `pywinrm` 0.5.0 e a collection
-`community.general` 11.3.0. O bootstrap compara as versoes esperadas.
+valida `uv`, `ansible-core` 2.22.1, `cryptography` 50.0.0, `pywinrm` 0.5.0 e a
+collection `community.general` 11.3.0. O bootstrap compara as versoes esperadas.
 
 ## Limites da validacao
 

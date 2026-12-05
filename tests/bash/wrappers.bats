@@ -17,6 +17,8 @@ setup() {
 
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"Uso: bootstrap-ansible.sh"* ]]
+  [[ "${output}" == *"--cryptography-version VERSAO"* ]]
+  [[ "${output}" == *"padrao: 50.0.0"* ]]
   after="$(find "${REPO_ROOT}/artifacts" -type f -print 2>/dev/null || true)"
   [ "${before}" = "${after}" ]
 }

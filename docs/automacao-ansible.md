@@ -60,7 +60,9 @@ shell e fontes. A remocao do Snap e separada, destrutiva e opt-in.
 Controller:
 
 - Bash 4.4+, `curl`, `tar` e acesso HTTPS.
-- `uv` 0.8.22, `ansible-core` 2.19.2 e `pywinrm` 0.5.0, instalados pelo bootstrap.
+- `uv` 0.8.22, `ansible-core` 2.22.1, `cryptography` 50.0.0 e `pywinrm` 0.5.0,
+  instalados pelo bootstrap. O pino de `cryptography` evita a deprecacao de DSA
+  introduzida na serie 51 enquanto o `ansible-core` ainda importa esse modulo.
 - Collection `community.general` 11.3.0.
 
 Alvo:
@@ -313,13 +315,14 @@ O bootstrap nao usa `sudo`, nao executa script remoto e instala a ferramenta em
 ```bash
 bash scripts/bash/bootstrap-ansible.sh \
   --uv-version 0.8.22 \
-  --ansible-version 2.19.2 \
+  --ansible-version 2.22.1 \
+  --cryptography-version 50.0.0 \
   --pywinrm-version 0.5.0
 ```
 
-Ao concluir, o bootstrap compara as versoes de `uv`, `ansible-core`, `pywinrm`
-e da collection `community.general` com as versoes esperadas. Uma divergencia
-retorna falha.
+Ao concluir, o bootstrap compara as versoes de `uv`, `ansible-core`,
+`cryptography`, `pywinrm` e da collection `community.general` com as versoes
+esperadas. Uma divergencia retorna falha.
 
 ## Inventario
 

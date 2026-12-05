@@ -144,8 +144,8 @@ git clone git@github.com:lzocateli/ubuntu-desktop.git
 cd ubuntu-desktop
 ```
 
-Instale `uv`, `ansible-core` 2.19.2, `pywinrm` e as collections fixadas pelo
-projeto no usuario atual, sem `sudo`:
+Instale `uv`, `ansible-core` 2.22.1, `cryptography` 50.0.0, `pywinrm` e as
+collections fixadas pelo projeto no usuario atual, sem `sudo`:
 
 ```bash
 bash scripts/bash/bootstrap-ansible.sh --help
