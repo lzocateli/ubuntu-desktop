@@ -13,7 +13,7 @@
     - [1. Instalar Git e ferramentas de download](#1-instalar-git-e-ferramentas-de-download)
     - [2. Clonar o repositorio](#2-clonar-o-repositorio)
     - [3. Instalar o Ansible](#3-instalar-o-ansible)
-    - [4. Montar o disco de dados](#4-montar-o-disco-de-dados)
+    - [4. Identificar o disco de dados](#4-identificar-o-disco-de-dados)
     - [5. Criar o inventario privado da maquina](#5-criar-o-inventario-privado-da-maquina)
     - [6. Guardar a senha do sudo no Ansible Vault](#6-guardar-a-senha-do-sudo-no-ansible-vault)
     - [7. Simular](#7-simular)
@@ -39,8 +39,8 @@ Podman rootless, DotnetScope e SDKs .NET, PowerShell, Azure CLI, Terraform, kube
 1Password, VS Code e uv, e aplica as preferencias do desktop GNOME (fundo de
 tela, aparencia, dock, energia, privacidade) pela role `desktop`, com ajustes de
 hardware definidos por host. A migracao do Snap e opt-in e exige confirmacao
-explicita. Montagens persistentes de discos
-sao configuradas manualmente, fora do Ansible; o playbook nao formata discos.
+explicita. Discos de dados sao montados de forma persistente
+pela role `storage` (fstab por UUID); o playbook nao formata discos.
 
 Aplicacao, check mode e idempotencia ainda precisam ser comprovados em VM Ubuntu
 Desktop 26.04 descartavel. Nao execute mutacoes no desktop de trabalho sem
@@ -59,7 +59,7 @@ bibliotecas e dependencias nao estao listados individualmente.
 | Desktop | Visual Studio Code, Tilix, GNOME Software e GNOME Sushi | VS Code pelo repositorio Microsoft; Tilix, GNOME Software e Sushi via APT; Sushi abre a previa do arquivo selecionado com Espaco |
 | Senhas | 1Password Desktop e CLI em container | Desktop via APT; funcao e wrapper `op` usam imagem DevOps publica, sem instalar a CLI nativa |
 | Containers | Podman rootless e Podman Compose | Sem daemon root; imagens e dados ficam no home do usuario |
-| Armazenamento | Discos ext4 e cliente Nextcloud Desktop | Montagem persistente de `/mnt/kingston` configurada manualmente; sincronizacao em `/mnt/kingston/Nextcloud` |
+| Armazenamento | Discos ext4 e cliente Nextcloud Desktop | Montagem persistente de `/mnt/kingston` pela role `storage` (UUID por maquina); sincronizacao em `/mnt/kingston/Nextcloud` |
 | VPN | WireGuard CLI e integracao grafica do NetworkManager; Mullvad Desktop e CLI | WireGuard pode ser configurado pelo GNOME Network Settings; Mullvad e instalado sem login nem conexao automatica |
 | Desenvolvimento | Git, OpenSSH Client, ZSH e tmux | O Ansible tambem configura Git e ZSH para o usuario |
 | SDKs e CLIs | DotnetScope 0.5.1, .NET SDK 10 (LTS), PowerShell, Azure CLI, Terraform, kubectl e GitHub CLI | [DotnetScope](https://github.com/lzocateli/DotnetScope) instala os SDKs em `~/.dotnet` com SHA-512 verificado; kubectl usa o repositorio `v1.34` por padrao |
@@ -150,57 +150,41 @@ ansible-playbook --version
 O `export` vale so para o terminal atual. Nas proximas sessoes, o `.profile` do
 Ubuntu ja inclui `~/.local/bin` no PATH.
 
-### 4. Montar o disco de dados
+### 4. Identificar o disco de dados
 
 A pasta sincronizada do Nextcloud fica em um disco de dados proprio de cada
-maquina, montado em `/mnt/kingston`. O Ansible nao formata nem monta discos: ele
-para com erro na tag `nextcloud` se o ponto de montagem nao estiver montado.
-Faca a montagem persistente uma vez por maquina.
+maquina, montado em `/mnt/kingston`. A role `storage` registra o disco no
+`/etc/fstab` pelo UUID e o monta de forma persistente; voce so precisa informar
+o UUID no inventario (passo 5). A role nunca formata, particiona nem desmonta
+discos.
 
-Identifique a particao pelo modelo, tamanho e sistema de arquivos. Confira com
-cuidado: o disco do sistema tambem aparece na lista.
+Identifique a particao pelo modelo, tamanho e sistema de arquivos e anote o UUID:
 
 ```bash
-lsblk -o NAME,MODEL,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINTS
+lsblk -o NAME,MODEL,SIZE,FSTYPE,UUID,MOUNTPOINTS
 ```
 
-Somente para um disco **novo e vazio**, sem particao: crie uma particao ext4.
-**Isso apaga todo o conteudo do disco**; nunca execute em um disco com dados:
+Confira pelo **modelo e tamanho**, nunca pelo nome: o disco do sistema tambem
+aparece na lista, e nomes como `/dev/nvme0n1` e `/dev/nvme1n1` podem trocar entre
+um boot e outro. Por isso o fstab e a role usam sempre o UUID.
+
+Somente para um disco **novo e vazio**, sem particao, crie uma particao ext4 antes.
+**Isso apaga todo o conteudo do disco**: substitua `nvmeX` pelo disco conferido
+agora no `lsblk` e nunca execute em um disco com dados:
 
 ```bash
-DISK=/dev/nvme1n1   # disco inteiro conferido no lsblk (ATENCAO)
+DISK=/dev/nvmeXn1   # disco inteiro conferido pelo modelo no lsblk (ATENCAO)
 sudo parted --script "$DISK" mklabel gpt mkpart dados ext4 0% 100%
 sudo mkfs.ext4 -L dados "${DISK}p1"   # em discos SATA/USB a particao e "${DISK}1"
+lsblk -o NAME,MODEL,SIZE,FSTYPE,UUID "$DISK"   # anote o UUID da nova particao
 ```
 
-Registre a particao no `/etc/fstab` pelo UUID, com backup do arquivo, e monte:
-
-```bash
-PART=/dev/nvme1n1p2          # particao conferida no lsblk
-MOUNT_POINT=/mnt/kingston
-UUID=$(sudo blkid -s UUID -o value "$PART")
-FSTYPE=$(sudo blkid -s TYPE -o value "$PART")
-test -n "$UUID" && test -n "$FSTYPE"
-sudo cp -a /etc/fstab "/etc/fstab.bak.$(date +%Y%m%d%H%M%S)"
-sudo mkdir -p "$MOUNT_POINT"
-grep -q "UUID=$UUID" /etc/fstab ||
-  printf 'UUID=%s\t%s\t%s\tdefaults,nofail,x-gvfs-show\t0\t2\n' "$UUID" "$MOUNT_POINT" "$FSTYPE" |
-  sudo tee -a /etc/fstab
-sudo findmnt --verify
-sudo systemctl daemon-reload
-sudo mount "$MOUNT_POINT"
-findmnt "$MOUNT_POINT"
-```
-
-- `nofail`: a maquina inicia normalmente mesmo sem o disco.
-- `x-gvfs-show`: o disco aparece na barra lateral do Nautilus.
-- Se o GNOME ja montou o disco em `/media/...`, desmonte antes pelo Nautilus ou com
-  `udisksctl unmount -b "$PART"`.
-- Reinicie e confira com `findmnt /mnt/kingston` que a montagem persiste.
-
-Para usar outro ponto de montagem, defina `nextcloud_client_mount_point` no
-`host_vars` da maquina (passo 5); a pasta sincronizada sera `<ponto>/Nextcloud`.
-Em uma maquina sem disco de dados, aplique o playbook com `--skip-tags nextcloud`.
+Se o GNOME ja montou o disco automaticamente em `/media/...`, desmonte-o pelo
+Nautilus ou com `udisksctl unmount -b /dev/disk/by-uuid/<UUID>`: a role recusa
+um disco montado em outro caminho. Em uma maquina sem disco de dados, deixe
+`storage_mounts: []` e aplique o playbook com `--skip-tags nextcloud`. Para
+montar manualmente, sem Ansible, veja
+[Montagem persistente de disco](docs/automacao-ansible.md#montagem-persistente-de-disco).
 
 ### 5. Criar o inventario privado da maquina
 
@@ -231,7 +215,7 @@ Revise os arquivos copiados:
 | Arquivo | O que ajustar |
 | --- | --- |
 | `group_vars/all.yml` | `ubuntu_desktop_user` e `ubuntu_desktop_home` (seu usuario e `/home/<usuario>`), nome e e-mail do Git, chaves SSH do 1Password (`terminal_ssh_key_items`; use `[]` sem 1Password) e hosts SSH |
-| `host_vars/<host>.yml` | Itens da maquina fisica para a role `desktop`: hostname, layout do teclado (`[us+intl]` ou `[br]`), escala HiDPI, driver NVIDIA, GRUB, swap, perfil de energia e firewall. Deixe vazio ou `false` o que nao se aplica |
+| `host_vars/<host>.yml` | Itens da maquina fisica: o disco de dados em `storage_mounts` (UUID do passo 4, `path: /mnt/kingston`, `fstype: ext4`) e, para a role `desktop`, hostname, layout do teclado (`[us+intl]` ou `[br]`), escala HiDPI, driver NVIDIA, GRUB, swap, perfil de energia e firewall. Deixe vazio ou `false` o que nao se aplica |
 
 As preferencias do GNOME (fundo de tela, tema, dock, energia etc.) ja vem nos
 defaults da role `desktop` e valem para qualquer maquina; veja
@@ -289,7 +273,8 @@ bash scripts/bash/run-ansible.sh \
   --limit "$(hostname)"
 ```
 
-Isso instala os aplicativos e as ferramentas de desenvolvimento, incluindo o
+Isso monta o disco de dados de forma persistente, instala os aplicativos e as
+ferramentas de desenvolvimento, incluindo o
 [DotnetScope](https://github.com/lzocateli/DotnetScope), que instala os SDKs
 .NET em `~/.dotnet`. Tambem configura terminal, Git, SSH e o desktop GNOME. Rode o
 mesmo comando de novo ao final: a segunda execucao deve terminar com `changed=0`.
@@ -302,7 +287,8 @@ substitutos funcionam. Veja [Remocao do Snap](docs/automacao-ansible.md#remocao-
 
 ### 9. Depois da primeira execucao
 
-1. Reinicie a maquina: carrega o driver NVIDIA, o hostname, o locale e os novos grupos.
+1. Reinicie a maquina: carrega o driver NVIDIA, o hostname, o locale e os novos
+   grupos. Confira com `findmnt /mnt/kingston` que o disco montou sozinho.
 2. Entre na sessao GNOME: fundo de tela, dock e demais preferencias ja estarao
    aplicados, e o terminal abre com ZSH e Oh My Posh.
 3. Abra o Nextcloud Desktop: o assistente ja vem com o servidor

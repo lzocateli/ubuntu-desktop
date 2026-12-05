@@ -8,6 +8,8 @@
       tags: [always, preflight]
     - role: base
       tags: [base]
+    - role: storage
+      tags: [storage]
     - role: flatpak_apps
       tags: [flatpak, applications]
     - role: nextcloud_client

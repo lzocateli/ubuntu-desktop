@@ -1,0 +1,102 @@
+---
+- name: Consultar disco pelo UUID
+  ansible.builtin.stat:
+    path: "/dev/disk/by-uuid/{{ storage_mount.uuid }}"
+    follow: true
+  register: storage_device
+
+- name: Exigir disco conectado
+  ansible.builtin.assert:
+    that:
+      - storage_device.stat.exists
+      - storage_device.stat.isblk | default(false)
+    fail_msg: >-
+      Disco UUID={{ storage_mount.uuid }} nao encontrado. Conecte o disco e confira
+      o UUID com lsblk; a role nao formata nem particiona discos.
+
+- name: Consultar sistema de arquivos e montagens atuais do disco
+  ansible.builtin.command:
+    argv: [lsblk, --noheadings, --nodeps, --output, FSTYPE, "/dev/disk/by-uuid/{{ storage_mount.uuid }}"]
+  register: storage_device_fstype
+  changed_when: false
+  check_mode: false
+
+- name: Consultar onde o disco esta montado
+  ansible.builtin.command:
+    argv: [findmnt, --noheadings, --raw, --output, TARGET, --source, "UUID={{ storage_mount.uuid }}"]
+  register: storage_device_targets
+  changed_when: false
+  failed_when: storage_device_targets.rc not in [0, 1]
+  check_mode: false
+
+- name: Ler fstab atual
+  ansible.builtin.slurp:
+    src: /etc/fstab
+  register: storage_fstab_raw
+
+- name: Identificar entradas conflitantes no fstab
+  ansible.builtin.set_fact:
+    storage_fstab_conflicts: >-
+      {{ storage_fstab_entries
+         | selectattr('0', 'in', ['UUID=' ~ storage_mount.uuid, '/dev/disk/by-uuid/' ~ storage_mount.uuid])
+         | rejectattr('1', 'equalto', storage_mount.path)
+         | list
+         + storage_fstab_entries
+         | selectattr('1', 'equalto', storage_mount.path)
+         | rejectattr('0', 'equalto', 'UUID=' ~ storage_mount.uuid)
+         | list }}
+  vars:
+    storage_fstab_entries: >-
+      {{ (storage_fstab_raw.content | b64decode).splitlines()
+         | map('trim')
+         | reject('match', '^(#|$)')
+         | map('split')
+         | list }}
+
+- name: Recusar disco com tipo, montagem ou fstab divergentes
+  ansible.builtin.assert:
+    that:
+      - storage_device_fstype.stdout | trim == storage_mount.fstype
+      - storage_device_targets.stdout_lines | reject('equalto', storage_mount.path) | list | length == 0
+      - storage_fstab_conflicts | length == 0
+    fail_msg: >-
+      UUID={{ storage_mount.uuid }}: tipo detectado '{{ storage_device_fstype.stdout | trim }}'
+      (declarado {{ storage_mount.fstype }}); montado em
+      {{ storage_device_targets.stdout_lines | join(', ') | default('-', true) }};
+      fstab conflitante: {{ storage_fstab_conflicts | map('join', ' ') | join(' | ') | default('-', true) }}.
+      Se o GNOME montou o disco em /media, desmonte com
+      `udisksctl unmount -b /dev/disk/by-uuid/{{ storage_mount.uuid }}`; corrija o fstab manualmente.
+
+- name: Registrar disco no fstab e montar
+  ansible.posix.mount:
+    src: "UUID={{ storage_mount.uuid }}"
+    path: "{{ storage_mount.path }}"
+    fstype: "{{ storage_mount.fstype }}"
+    opts: "{{ storage_mount.options | default(storage_default_options) }}"
+    dump: '0'
+    passno: '2'
+    state: mounted
+  become: true
+  notify: Recarregar units de montagem do systemd
+
+- name: Definir dono e modo da raiz montada
+  ansible.builtin.file:
+    path: "{{ storage_mount.path }}"
+    state: directory
+    owner: "{{ storage_mount.owner | default(omit) }}"
+    group: "{{ storage_mount.group | default(omit) }}"
+    mode: "{{ storage_mount.mode | default(omit) }}"
+  become: true
+  when: storage_mount.owner is defined or storage_mount.group is defined or storage_mount.mode is defined
+
+- name: Validar montagem pelo UUID
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --noheadings
+      - --source
+      - "UUID={{ storage_mount.uuid }}"
+      - --mountpoint
+      - "{{ storage_mount.path }}"
+  changed_when: false
+  when: not ansible_check_mode
