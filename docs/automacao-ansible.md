@@ -24,6 +24,7 @@
   - [Ambiente Linux pelo 1Password](#ambiente-linux-pelo-1password)
     - [Preparar o 1Password](#preparar-o-1password)
     - [Habilitar no inventario](#habilitar-no-inventario)
+  - [Perfis VPN WireGuard](#perfis-vpn-wireguard)
   - [ZSH, historico e tema Oh My Posh](#zsh-historico-e-tema-oh-my-posh)
   - [Fonte Meslo no Tilix](#fonte-meslo-no-tilix)
   - [Fonte Meslo no terminal integrado do VS Code](#fonte-meslo-no-terminal-integrado-do-vs-code)
@@ -1029,6 +1030,34 @@ gerenciado podem ser atualizadas nas reaplicacoes, sem valores em diff/log.
 O arquivo e carregado pelo ZSH antes do prompt. Veja
 [containers e validacao](stack-desenvolvimento.md#node-em-container-e-copilot-cli-local).
 
+## Perfis VPN WireGuard
+
+A role `terminal` baixa dois anexos `.conf` do item `VPN UDM Wireguard` no
+1Password e os importa no NetworkManager como `wg-users` e `wg-admin`, com
+`connection.autoconnect no`. Os perfis aparecem em Configuracoes > Rede > VPN
+e sao conectados manualmente. Copias `0600` ficam em `~/.config/wireguard/`.
+
+| Variavel | Default | Uso |
+| --- | --- | --- |
+| `terminal_wireguard_enabled` | `false` | Habilita download e importacao |
+| `terminal_wireguard_vault` | `terminal_ssh_op_vault` | Vault do item |
+| `terminal_wireguard_item` | `VPN UDM Wireguard` | Item com os anexos |
+| `terminal_wireguard_profiles` | `wg-users` e `wg-admin` | Exatamente dois pares `document`/`interface` |
+
+Requer `OP_SERVICE_ACCOUNT_TOKEN` no controller e `become` para `nmcli`:
+
+```bash
+read -r -s -p 'OP_SERVICE_ACCOUNT_TOKEN: ' OP_SERVICE_ACCOUNT_TOKEN && export OP_SERVICE_ACCOUNT_TOKEN
+bash scripts/bash/run-ansible.sh \
+  --inventory ansible/inventories/private/lab/hosts.yml \
+  --limit workstation01 --tags wireguard
+nmcli --fields NAME,TYPE,AUTOCONNECT connection show | grep wireguard
+```
+
+Check mode nao consulta o 1Password nem importa perfis. Perfis ja existentes
+com o mesmo nome nao sao reimportados; para atualizar um perfil, remova-o com
+`nmcli connection delete wg-users` (ou `wg-admin`) e reaplique a tag.
+
 ## ZSH, historico e tema Oh My Posh
 
 A role `terminal` instala o tema versionado em
@@ -1321,6 +1350,7 @@ Dados removidos nao possuem rollback automatico.
 | `terminal` | Shell, Git, chaves SSH, fontes NuGet, uv, prompt e fonte |
 | `zsh` | Tema Oh My Posh e configuracao de historico do ZSH; requer ferramentas instaladas |
 | `claude_tmux` | `claude-tmux`, `claude-lab` (modo remoto) e aliases `cl`, `clc` e `clr` |
+| `wireguard` | Perfis WireGuard do 1Password importados no NetworkManager, sem conexao automatica |
 | `development` | Ferramentas do host e terminal |
 | `desktop` | Preferencias GNOME e ajustes de sistema; subtags em [Desktop GNOME](#desktop-gnome-e-ajustes-da-maquina) |
 | `snap_migration` | Remocao opt-in do Snap |
