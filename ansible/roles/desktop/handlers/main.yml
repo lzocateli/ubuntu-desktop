@@ -1,0 +1,23 @@
+---
+- name: Atualizar GRUB
+  ansible.builtin.command:
+    argv: [update-grub]
+  become: true
+  changed_when: true
+
+- name: Avisar sobre reinicializacao para o driver NVIDIA
+  ansible.builtin.debug:
+    msg: Driver NVIDIA instalado. Reinicie a maquina para carrega-lo.
+
+# Ordem: handlers rodam na ordem em que aparecem aqui.
+- name: Formatar swapfile
+  ansible.builtin.command:
+    argv: [mkswap, "{{ desktop_swapfile_path }}"]
+  become: true
+  changed_when: true
+
+- name: Ativar swapfile
+  ansible.builtin.command:
+    argv: [swapon, "{{ desktop_swapfile_path }}"]
+  become: true
+  changed_when: true

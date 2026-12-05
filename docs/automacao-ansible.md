@@ -27,6 +27,8 @@
   - [ZSH, historico e tema Oh My Posh](#zsh-historico-e-tema-oh-my-posh)
   - [Fonte Meslo no Tilix](#fonte-meslo-no-tilix)
   - [Fonte Meslo no terminal integrado do VS Code](#fonte-meslo-no-terminal-integrado-do-vs-code)
+  - [Desktop GNOME e ajustes da maquina](#desktop-gnome-e-ajustes-da-maquina)
+    - [Ajustes especificos da maquina fisica](#ajustes-especificos-da-maquina-fisica)
   - [Parametros e variaveis](#parametros-e-variaveis)
   - [Uso rapido](#uso-rapido)
   - [Simulacao](#simulacao)
@@ -285,6 +287,7 @@ de trabalho sem autorizacao.
 | `ansible/roles/host_tools/` | Repositorios, SDKs, CLIs e Podman rootless |
 | `ansible/roles/terminal/` | uv, ZSH, Oh My Posh, Oh My Zsh e fonte |
 | `ansible/roles/terminal/files/atomic.omp.json` | Tema customizado Oh My Posh utilizado pelo ZSH |
+| `ansible/roles/desktop/` | Preferencias GNOME (fundo de tela, aparencia, dock, energia...) e ajustes de sistema por host |
 | `ansible/roles/snap_migration/` | Remocao e bloqueio opt-in do Snap |
 | `scripts/bash/bootstrap-ansible.sh` | Dependencias do controller |
 | `scripts/bash/run-ansible.sh` | Wrapper operacional |
@@ -1035,6 +1038,65 @@ preferencia de perfil, como `monospace`, sobreponha a configuracao global. As
 demais preferencias existentes sao preservadas. Feche e abra o terminal
 integrado para carregar a fonte.
 
+## Desktop GNOME e ajustes da maquina
+
+A role `desktop` grava as preferencias GNOME no dconf do usuario de desktop
+(`community.general.dconf`) e aplica ajustes de sistema. Cada grupo tem sua tag,
+e os valores ficam em `ansible/roles/desktop/defaults/main.yml`:
+
+| Tag | Conteudo |
+| --- | --- |
+| `wallpaper` | Copia `roles/desktop/files/backgrounds/*` para `~/.local/share/backgrounds` e define fundo claro/escuro e tela de bloqueio |
+| `appearance` | Tema escuro, cor de destaque, Yaru, relogio 24h, porcentagem da bateria, hot corners; tambem aplica `desktop_dconf_extra_settings` |
+| `windows` | Botoes da barra de titulo, foco por clique, workspaces dinamicos, janelas centralizadas, Tiling Assistant |
+| `dock` | Favoritos, extensoes habilitadas, Ubuntu Dock (esquerda, autohide, transparencia) e icones da area de trabalho |
+| `app_folders` | Pastas da grade de aplicativos (Escritorio, Microsoft, Comunicacao, System, Utilities) |
+| `input` | Repeticao do teclado, touchpad (toque e rolagem natural) e mouse |
+| `power` | Bloqueio apos 15 min, sem suspensao automatica, botao de energia, luz noturna |
+| `privacy` | Relatorios tecnicos, localizacao, arquivos recentes, ordem da busca |
+| `sound` | Sons de eventos e som de inicializacao |
+| `files` | Nautilus em lista e seletor de arquivos GTK3/GTK4 |
+| `clocks` | Relogios mundiais do painel e do GNOME Clocks |
+| `shortcuts` | Atalhos globais do PixelPointer e `desktop_custom_keybindings` |
+| `default_apps` | Tipos de texto/XML no VS Code (`mimeapps.list`); navegador fica na role `flatpak_apps` |
+| `autostart` | 1Password e Nextcloud; cria a entrada so se o executavel existir e nunca sobrescreve a do aplicativo |
+| `timezone`, `locale` | `America/Sao_Paulo` e `pt_BR.UTF-8`; use `''` para nao alterar |
+
+Em execucao local o modulo usa a sessao D-Bus ativa e as mudancas aparecem na
+hora. Via SSH ele usa `dbus-run-session` e as mudancas aparecem no proximo login.
+Para trocar o fundo de tela em outra maquina, aponte `desktop_wallpaper_src_dir`
+para um diretorio do inventario e defina `desktop_wallpaper_file`.
+
+Fora do escopo: perfis Wi-Fi do NetworkManager (contem credenciais), PWAs do
+Edge/Chrome (gerados pelo navegador com ids do perfil) e estado de janelas.
+
+### Ajustes especificos da maquina fisica
+
+Ficam desligados nos defaults e sao ligados em `host_vars/<host>.yml` do
+inventario privado. O modelo esta em
+`ansible/inventories/example/host_vars/ubuntu-workstation.example.invalid.yml`.
+
+| Variavel | Tag | Efeito |
+| --- | --- | --- |
+| `desktop_hostname` | `hostname` | Nome da maquina e linha `127.0.1.1` em `/etc/hosts` |
+| `desktop_keyboard_layouts`, `desktop_xkb_options` | `keyboard` | Layouts XKB (ex.: `[us+intl]` ou `[br]`) |
+| `desktop_fractional_scaling` | `display` | Escala fracionaria do mutter para telas HiDPI |
+| `desktop_monitors_xml_src` | `display` | Copia `monitors.xml` (resolucao, escala, taxa) para `~/.config` |
+| `desktop_install_gpu_drivers` | `gpu` | `ubuntu-drivers install` se houver GPU NVIDIA sem driver carregado |
+| `desktop_grub_cmdline_linux_default` | `grub` | `GRUB_CMDLINE_LINUX_DEFAULT` e `update-grub` |
+| `desktop_swapfile_size` | `swap` | Cria swapfile se ausente; nao redimensiona swap existente |
+| `desktop_power_profile` | `power_profile` | `powerprofilesctl set` |
+| `desktop_ufw_enabled` | `firewall` | Libera SSH antes de habilitar UFW com entrada negada |
+| `desktop_user_extra_groups` | `groups` | Grupos extras do usuario (devem existir) |
+
+Exemplo focado no fundo de tela e na aparencia:
+
+```bash
+bash scripts/bash/run-ansible.sh \
+  --inventory ansible/inventories/private/lab/hosts.yml \
+  --limit workstation01 --tags wallpaper,appearance --dry-run
+```
+
 ## Parametros e variaveis
 
 Wrapper:
@@ -1198,6 +1260,7 @@ Dados removidos nao possuem rollback automatico.
 | `zsh` | Tema Oh My Posh e configuracao de historico do ZSH; requer ferramentas instaladas |
 | `claude_tmux` | `claude-tmux`, `claude-lab` (modo remoto) e aliases `cl`, `clc` e `clr` |
 | `development` | Ferramentas do host e terminal |
+| `desktop` | Preferencias GNOME e ajustes de sistema; subtags em [Desktop GNOME](#desktop-gnome-e-ajustes-da-maquina) |
 | `snap_migration` | Remocao opt-in do Snap |
 
 Exemplo focado:

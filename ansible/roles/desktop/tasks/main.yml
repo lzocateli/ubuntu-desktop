@@ -1,0 +1,40 @@
+---
+- name: Validar parametros da role desktop
+  ansible.builtin.assert:
+    that:
+      - desktop_power_profile in ['', 'power-saver', 'balanced', 'performance']
+      - desktop_wallpaper_options in ['none', 'wallpaper', 'centered', 'scaled', 'stretched', 'zoom', 'spanned']
+      - desktop_keyboard_layouts is sequence and desktop_keyboard_layouts is not string
+      - desktop_custom_keybindings | rejectattr('name', 'defined') | list | length == 0
+      - desktop_custom_keybindings | rejectattr('command', 'defined') | list | length == 0
+      - desktop_custom_keybindings | rejectattr('binding', 'defined') | list | length == 0
+      - desktop_app_folders | map(attribute='id') | select('match', '^[A-Za-z0-9_-]+$') | list | length == desktop_app_folders | length
+      - desktop_swapfile_size == '' or desktop_swapfile_size is match('^[0-9]+[MG]$')
+      - desktop_monitors_xml_src == '' or desktop_monitors_xml_src is file
+    fail_msg: >-
+      Parametros invalidos na role desktop. Revise desktop_power_profile,
+      desktop_wallpaper_options, desktop_keyboard_layouts, desktop_custom_keybindings
+      (name, command, binding), ids de desktop_app_folders, desktop_swapfile_size
+      (ex.: 8G) e desktop_monitors_xml_src (arquivo existente no controller).
+  tags: [desktop, wallpaper, appearance, windows, dock, app_folders, input, keyboard, power, privacy,
+         sound, files, clocks, shortcuts, display, default_apps, autostart, hostname, timezone, locale,
+         gpu, grub, swap, power_profile, firewall, groups]
+
+- name: Instalar dependencias do modulo dconf
+  ansible.builtin.apt:
+    name: "{{ desktop_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+  tags: [desktop, wallpaper, appearance, windows, dock, app_folders, input, keyboard, power, privacy,
+         sound, files, clocks, shortcuts, display]
+
+- name: Configurar preferencias GNOME do usuario
+  ansible.builtin.import_tasks: gnome.yml
+
+- name: Configurar arquivos de sessao do usuario
+  ansible.builtin.import_tasks: session-files.yml
+
+- name: Configurar ajustes de sistema
+  ansible.builtin.import_tasks: system.yml

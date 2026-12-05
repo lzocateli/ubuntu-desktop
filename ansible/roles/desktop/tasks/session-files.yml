@@ -1,0 +1,59 @@
+---
+- name: Criar diretorios de configuracao do usuario
+  ansible.builtin.file:
+    path: "{{ ubuntu_desktop_home }}/.config/{{ item }}"
+    state: directory
+    owner: "{{ ubuntu_desktop_user }}"
+    group: "{{ ubuntu_desktop_user }}"
+    mode: '0755'
+  loop: ['', autostart]
+  tags: [default_apps, autostart, display]
+
+- name: Definir aplicativos padrao por tipo de arquivo
+  community.general.ini_file:
+    path: "{{ ubuntu_desktop_home }}/.config/mimeapps.list"
+    section: Default Applications
+    option: "{{ item.key }}"
+    value: "{{ item.value }}"
+    owner: "{{ ubuntu_desktop_user }}"
+    group: "{{ ubuntu_desktop_user }}"
+    mode: '0644'
+    no_extra_spaces: true
+  loop: "{{ desktop_default_apps | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  tags: [default_apps]
+
+- name: Consultar executaveis das entradas de autostart
+  ansible.builtin.stat:
+    path: "{{ (item.exec | split(' ') | first) | replace('\"', '') }}"
+  loop: "{{ desktop_autostart_entries }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: desktop_autostart_binaries
+  tags: [autostart]
+
+# force: false preserva o arquivo que o proprio aplicativo cria e regrava.
+- name: Criar entradas de autostart ausentes
+  ansible.builtin.template:
+    src: autostart.desktop.j2
+    dest: "{{ ubuntu_desktop_home }}/.config/autostart/{{ item.item.id }}.desktop"
+    owner: "{{ ubuntu_desktop_user }}"
+    group: "{{ ubuntu_desktop_user }}"
+    mode: '0644'
+    force: false
+  loop: "{{ desktop_autostart_binaries.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: item.stat.exists
+  tags: [autostart]
+
+- name: Copiar configuracao de monitores do host
+  ansible.builtin.copy:
+    src: "{{ desktop_monitors_xml_src }}"
+    dest: "{{ ubuntu_desktop_home }}/.config/monitors.xml"
+    owner: "{{ ubuntu_desktop_user }}"
+    group: "{{ ubuntu_desktop_user }}"
+    mode: '0644'
+  when: desktop_monitors_xml_src | length > 0
+  tags: [display]

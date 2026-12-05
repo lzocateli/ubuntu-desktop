@@ -18,6 +18,8 @@
       tags: [git_config, terminal, development]
     - role: terminal
       tags: [terminal, development]
+    - role: desktop
+      tags: [desktop]
     - role: snap_migration
       tags: [never, snap_migration]
       when: snap_migration_remove_snap | bool

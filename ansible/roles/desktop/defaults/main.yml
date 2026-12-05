@@ -1,0 +1,323 @@
+---
+# Role desktop: preferencias GNOME do usuario (portaveis) e ajustes de sistema.
+#
+# Convencao:
+# - Preferencias portaveis (aparencia, dock, janelas, energia, privacidade...) tem
+#   valor padrao e sao aplicadas em qualquer Ubuntu Desktop 26.04.
+# - Itens especificos da maquina fisica (hostname, teclado, monitor, escala, GPU,
+#   GRUB, swap, perfil de energia, firewall) ficam DESLIGADOS por padrao (valor
+#   vazio/false) e devem ser definidos em host_vars do inventario de cada maquina.
+#
+# Valores dconf usam o formato texto GVariant: strings entre aspas simples,
+# inteiros sem sinal com prefixo "uint32", listas vazias como "@as []".
+
+# ---------------------------------------------------------------------------
+# Pacotes necessarios para o modulo community.general.dconf
+# ---------------------------------------------------------------------------
+desktop_packages:
+  - dconf-cli
+  - python3-gi
+  - python3-psutil
+
+# ---------------------------------------------------------------------------
+# Fundo de tela e tela de bloqueio (tag: wallpaper)
+# ---------------------------------------------------------------------------
+desktop_configure_wallpaper: true
+# Diretorio no controller com as imagens copiadas para o usuario. Para outra
+# maquina com outras imagens, aponte para um diretorio do inventario.
+desktop_wallpaper_src_dir: "{{ role_path }}/files/backgrounds"
+desktop_wallpaper_dest_dir: "{{ ubuntu_desktop_home }}/.local/share/backgrounds"
+desktop_wallpaper_file: 2026-10-14-15-35-04-StarWars-001.png
+desktop_wallpaper_dark_file: "{{ desktop_wallpaper_file }}"
+desktop_lockscreen_file: "{{ desktop_wallpaper_file }}"
+# none, wallpaper, centered, scaled, stretched, zoom, spanned
+desktop_wallpaper_options: zoom
+desktop_wallpaper_primary_color: '#000000000000'
+
+# ---------------------------------------------------------------------------
+# Aparencia (tag: appearance)
+# ---------------------------------------------------------------------------
+desktop_appearance_settings:
+  - {key: /org/gnome/desktop/interface/color-scheme, value: "'prefer-dark'"}
+  - {key: /org/gnome/desktop/interface/accent-color, value: "'orange'"}
+  - {key: /org/gnome/desktop/interface/gtk-theme, value: "'Yaru-dark'"}
+  - {key: /org/gnome/desktop/interface/icon-theme, value: "'Yaru-dark'"}
+  - {key: /org/gnome/desktop/interface/cursor-theme, value: "'Yaru'"}
+  - {key: /org/gnome/desktop/interface/clock-format, value: "'24h'"}
+  - {key: /org/gnome/desktop/interface/clock-show-weekday, value: 'true'}
+  - {key: /org/gnome/desktop/interface/clock-show-seconds, value: 'false'}
+  - {key: /org/gnome/desktop/interface/show-battery-percentage, value: 'true'}
+  - {key: /org/gnome/desktop/interface/enable-hot-corners, value: 'true'}
+  - {key: /org/gnome/desktop/interface/enable-animations, value: 'true'}
+
+# ---------------------------------------------------------------------------
+# Janelas e workspaces (tag: windows)
+# O edge-tiling e os atalhos toggle-tiled-* do mutter sao controlados pela
+# extensao Tiling Assistant e por isso nao sao gerenciados aqui.
+# ---------------------------------------------------------------------------
+desktop_window_settings:
+  - {key: /org/gnome/desktop/wm/preferences/button-layout, value: "':minimize,maximize,close'"}
+  - {key: /org/gnome/desktop/wm/preferences/focus-mode, value: "'click'"}
+  - {key: /org/gnome/desktop/wm/preferences/action-double-click-titlebar, value: "'toggle-maximize'"}
+  - {key: /org/gnome/mutter/dynamic-workspaces, value: 'true'}
+  - {key: /org/gnome/mutter/workspaces-only-on-primary, value: 'true'}
+  - {key: /org/gnome/mutter/center-new-windows, value: 'true'}
+  - {key: /org/gnome/shell/extensions/tiling-assistant/tiling-popup-all-workspace, value: 'true'}
+
+# ---------------------------------------------------------------------------
+# Dock, favoritos, extensoes e icones da area de trabalho (tag: dock)
+# ---------------------------------------------------------------------------
+desktop_favorite_apps:
+  - com.microsoft.Edge.desktop
+  - org.gnome.Nautilus.desktop
+  - com.gexperts.Tilix.desktop
+  - com.microsoft.VSCode.desktop
+  - com.usebruno.Bruno.desktop
+  - org.telegram.desktop.desktop
+  - com.rtosta.zapzap.desktop
+  - com.obsproject.Studio.desktop
+
+# Extensoes de usuario habilitadas. Extensoes do modo de sessao Ubuntu
+# (appindicators, snapd-*) ja vem habilitadas pelo sistema.
+desktop_enabled_extensions:
+  - ding@rastersoft.com
+  - ubuntu-dock@ubuntu.com
+  - tiling-assistant@ubuntu.com
+  - web-search-provider@ubuntu.com
+
+desktop_dock_settings:
+  - {key: /org/gnome/shell/extensions/dash-to-dock/dock-position, value: "'LEFT'"}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/dash-max-icon-size, value: '40'}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/extend-height, value: 'true'}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/height-fraction, value: '0.9'}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/dock-fixed, value: 'true'}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/autohide, value: 'true'}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/intellihide, value: 'true'}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/show-trash, value: 'true'}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/show-mounts, value: 'true'}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/show-apps-at-top, value: 'false'}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/click-action, value: "'focus-or-appspread'"}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/preferred-monitor-by-connector, value: "'primary'"}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/transparency-mode, value: "'DYNAMIC'"}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/customize-alphas, value: 'true'}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/min-alpha, value: '0.06'}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/max-alpha, value: '0.8'}
+  - {key: /org/gnome/shell/extensions/dash-to-dock/background-opacity, value: '0.8'}
+  - {key: /org/gnome/shell/extensions/ding/show-home, value: 'true'}
+  - {key: /org/gnome/shell/extensions/ding/show-trash, value: 'false'}
+  - {key: /org/gnome/shell/extensions/ding/show-volumes, value: 'false'}
+
+# ---------------------------------------------------------------------------
+# Pastas da grade de aplicativos (tag: app_folders)
+# id: nome do caminho dconf (letras, numeros, - e _). apps/categories opcionais.
+# Apps ausentes na maquina sao ignorados pelo GNOME.
+# ---------------------------------------------------------------------------
+desktop_configure_app_folders: true
+desktop_app_folders:
+  - id: System
+    name: X-GNOME-Shell-System.directory
+    translate: true
+    apps:
+      - nm-connection-editor.desktop
+      - org.gnome.baobab.desktop
+      - org.gnome.DiskUtility.desktop
+      - im-config.desktop
+      - org.gnome.Logs.desktop
+      - org.gnome.Sysprof.desktop
+  - id: Utilities
+    name: X-GNOME-Shell-Utilities.directory
+    translate: true
+    apps:
+      - org.gnome.Papers.desktop
+      - org.gnome.font-viewer.desktop
+      - org.gnome.Loupe.desktop
+      - org.gnome.seahorse.Application.desktop
+  - id: YaST
+    name: suse-yast.directory
+    translate: true
+    categories: [X-SuSE-YaST]
+  - id: Pardus
+    name: X-Pardus-Apps.directory
+    translate: true
+    categories: [X-Pardus-Apps]
+  - id: Escritorio
+    name: Escritório
+    translate: false
+    apps:
+      - libreoffice-startcenter.desktop
+      - libreoffice-writer.desktop
+      - libreoffice-calc.desktop
+      - libreoffice-math.desktop
+  - id: Microsoft
+    name: Microsoft
+    translate: false
+    apps:
+      - com.microsoft.Edge.desktop
+      - com.microsoft.Edge.flextop.msedge-ompifgpmddkgmclendfeacglnodjjndh-Default.desktop
+      - com.microsoft.Edge.flextop.msedge-eoficlgicibekocmfdomjbfnjmehnhcd-Default.desktop
+  - id: Comunicacao
+    name: Comunicação
+    translate: false
+    apps:
+      - com.rtosta.zapzap.desktop
+      - com.microsoft.Edge.flextop.msedge-hnpfjngllnobngcgfapefoaidbinmjnm-Default.desktop
+      - msedge-hnpfjngllnobngcgfapefoaidbinmjnm-Profile_1.desktop
+
+# ---------------------------------------------------------------------------
+# Teclado (repeticao), touchpad e mouse (tag: input)
+# O layout do teclado e especifico do hardware: veja desktop_keyboard_layouts.
+# ---------------------------------------------------------------------------
+desktop_input_settings:
+  - {key: /org/gnome/desktop/peripherals/keyboard/repeat, value: 'true'}
+  - {key: /org/gnome/desktop/peripherals/keyboard/delay, value: uint32 500}
+  - {key: /org/gnome/desktop/peripherals/keyboard/repeat-interval, value: uint32 30}
+  - {key: /org/gnome/desktop/peripherals/keyboard/numlock-state, value: 'false'}
+  - {key: /org/gnome/desktop/peripherals/touchpad/tap-to-click, value: 'true'}
+  - {key: /org/gnome/desktop/peripherals/touchpad/natural-scroll, value: 'true'}
+  - {key: /org/gnome/desktop/peripherals/touchpad/two-finger-scrolling-enabled, value: 'true'}
+  - {key: /org/gnome/desktop/peripherals/mouse/natural-scroll, value: 'false'}
+  - {key: /org/gnome/desktop/peripherals/mouse/accel-profile, value: "'default'"}
+
+# ---------------------------------------------------------------------------
+# Energia, bloqueio e luz noturna (tag: power)
+# ---------------------------------------------------------------------------
+desktop_power_settings:
+  - {key: /org/gnome/desktop/session/idle-delay, value: uint32 900}
+  - {key: /org/gnome/desktop/screensaver/lock-enabled, value: 'true'}
+  - {key: /org/gnome/desktop/screensaver/lock-delay, value: uint32 0}
+  - {key: /org/gnome/settings-daemon/plugins/power/sleep-inactive-ac-type, value: "'nothing'"}
+  - {key: /org/gnome/settings-daemon/plugins/power/sleep-inactive-ac-timeout, value: '7200'}
+  - {key: /org/gnome/settings-daemon/plugins/power/sleep-inactive-battery-type, value: "'nothing'"}
+  - {key: /org/gnome/settings-daemon/plugins/power/sleep-inactive-battery-timeout, value: '900'}
+  - {key: /org/gnome/settings-daemon/plugins/power/power-button-action, value: "'interactive'"}
+  - {key: /org/gnome/settings-daemon/plugins/power/idle-dim, value: 'true'}
+  - {key: /org/gnome/settings-daemon/plugins/color/night-light-enabled, value: 'false'}
+  - {key: /org/gnome/settings-daemon/plugins/color/night-light-schedule-automatic, value: 'false'}
+  - {key: /org/gnome/settings-daemon/plugins/color/night-light-temperature, value: uint32 2700}
+
+# ---------------------------------------------------------------------------
+# Privacidade, localizacao e busca (tag: privacy)
+# ---------------------------------------------------------------------------
+desktop_privacy_settings:
+  - {key: /org/gnome/desktop/privacy/report-technical-problems, value: 'false'}
+  - {key: /org/gnome/desktop/privacy/remember-recent-files, value: 'true'}
+  - {key: /org/gnome/desktop/privacy/remove-old-trash-files, value: 'false'}
+  - {key: /org/gnome/desktop/privacy/remove-old-temp-files, value: 'false'}
+  - {key: /org/gnome/system/location/enabled, value: 'false'}
+  - {key: /org/gnome/desktop/datetime/automatic-timezone, value: 'false'}
+  - {key: /org/gnome/shell/remember-mount-password, value: 'false'}
+  - {key: /org/gnome/desktop/notifications/show-banners, value: 'true'}
+  - key: /org/gnome/desktop/search-providers/sort-order
+    value: "['org.gnome.Settings.desktop', 'org.gnome.Contacts.desktop', 'org.gnome.Nautilus.desktop']"
+
+# ---------------------------------------------------------------------------
+# Sons (tag: sound)
+# ---------------------------------------------------------------------------
+desktop_sound_settings:
+  - {key: /org/gnome/desktop/sound/event-sounds, value: 'true'}
+  - {key: /org/gnome/desktop/sound/allow-volume-above-100-percent, value: 'false'}
+  - {key: /org/gnome/shell/ubuntu/startup-sound, value: "'warty-startup'"}
+
+# ---------------------------------------------------------------------------
+# Nautilus e seletor de arquivos GTK (tag: files)
+# ---------------------------------------------------------------------------
+desktop_files_settings:
+  - {key: /org/gnome/nautilus/preferences/default-folder-viewer, value: "'list-view'"}
+  - {key: /org/gnome/nautilus/preferences/show-image-thumbnails, value: "'local-only'"}
+  - {key: /org/gnome/nautilus/list-view/default-zoom-level, value: "'medium'"}
+  - {key: /org/gtk/gtk4/settings/file-chooser/show-hidden, value: 'true'}
+  - {key: /org/gtk/gtk4/settings/file-chooser/sort-directories-first, value: 'true'}
+  - {key: /org/gtk/settings/file-chooser/show-hidden, value: 'false'}
+  - {key: /org/gtk/settings/file-chooser/sort-directories-first, value: 'true'}
+  - {key: /org/gtk/settings/file-chooser/location-mode, value: "'path-bar'"}
+  - {key: /org/gtk/settings/file-chooser/show-size-column, value: 'true'}
+  - {key: /org/gtk/settings/file-chooser/show-type-column, value: 'true'}
+
+# ---------------------------------------------------------------------------
+# Relogios mundiais (tag: clocks) - painel do relogio e GNOME Clocks
+# ---------------------------------------------------------------------------
+desktop_clocks_settings:
+  - key: /org/gnome/shell/world-clocks/locations
+    value: >-
+      [<(uint32 2, <('Chicago', 'KMDW', true, [(0.72927128935316143, -1.5316185371029443)],
+      [(0.73042086791828009, -1.529781996944241)])>)>,
+      <(uint32 2, <('Coordinated Universal Time (UTC)', '@UTC', false, @a(dd) [], @a(dd) [])>)>,
+      <(uint32 2, <('Bangalore', 'VOBG', true, [(0.22601989378717041, 1.3555659188172149)],
+      [(0.22631101470640302, 1.3537937114947398)])>)>]
+  - key: /org/gnome/clocks/world-clocks
+    value: >-
+      [{'location': <(uint32 2, <('Chicago', 'KMDW', true, [(0.72927128935316143, -1.5316185371029443)],
+      [(0.73042086791828009, -1.529781996944241)])>)>},
+      {'location': <(uint32 2, <('Coordinated Universal Time (UTC)', '@UTC', false, @a(dd) [], @a(dd) [])>)>},
+      {'location': <(uint32 2, <('Bangalore', 'VOBG', true, [(0.22601989378717041, 1.3555659188172149)],
+      [(0.22631101470640302, 1.3537937114947398)])>)>}]
+
+# ---------------------------------------------------------------------------
+# Atalhos (tag: shortcuts)
+# ---------------------------------------------------------------------------
+# Atalhos personalizados: [{name: Terminal, command: tilix, binding: '<Super>t'}]
+desktop_custom_keybindings: []
+
+# Atalhos globais registrados por apps via portal (PixelPointer).
+desktop_global_shortcuts_settings:
+  - key: /org/gnome/settings-daemon/global-shortcuts/applications
+    value: "['io.github.lzocateli.PixelPointer']"
+  - key: /org/gnome/settings-daemon/global-shortcuts/io.github.lzocateli.PixelPointer/shortcuts
+    value: >-
+      [('zoom', {'shortcuts': <['<Control>1']>, 'description': <'Zoom'>}),
+      ('draw', {'shortcuts': <['<Control>2']>, 'description': <'Desenhar'>}),
+      ('timer', {'shortcuts': <['<Control>3']>, 'description': <'Timer'>}),
+      ('livezoom', {'shortcuts': <['<Control>4']>, 'description': <'Live Zoom'>}),
+      ('record', {'shortcuts': <['<Control>5']>, 'description': <'Gravar'>}),
+      ('snip', {'shortcuts': <['<Control>6']>, 'description': <'Recorte'>})]
+
+# Chaves dconf adicionais livres por host/grupo: [{key: /org/..., value: "'x'"}]
+desktop_dconf_extra_settings: []
+
+# ---------------------------------------------------------------------------
+# Aplicativos padrao e autostart (tags: default_apps, autostart)
+# O navegador padrao (Edge) e definido pela role flatpak_apps.
+# ---------------------------------------------------------------------------
+desktop_default_apps:
+  text/plain: com.microsoft.VSCode.desktop
+  application/xml: com.microsoft.VSCode.desktop
+  application/x-zerosize: com.microsoft.VSCode.desktop
+
+# Entradas criadas somente se o executavel (primeira palavra de exec) existir.
+desktop_autostart_entries:
+  - {id: com.onepassword.OnePassword, name: 1Password, exec: /opt/1Password/1password --silent}
+  - {id: Nextcloud, name: Nextcloud, exec: /usr/bin/nextcloud --background}
+
+# ---------------------------------------------------------------------------
+# Sistema - preferencias portaveis (tags: timezone, locale)
+# Use '' para nao alterar.
+# ---------------------------------------------------------------------------
+desktop_timezone: America/Sao_Paulo
+desktop_locale: pt_BR.UTF-8
+
+# ---------------------------------------------------------------------------
+# ESPECIFICO DA MAQUINA - desligado por padrao; defina em host_vars.
+# ---------------------------------------------------------------------------
+# Nome da maquina (tag: hostname). Ex.: vision
+desktop_hostname: ''
+# Layouts XKB do teclado fisico (tag: keyboard). Ex.: [us+intl] ou [br]
+desktop_keyboard_layouts: []
+desktop_xkb_options: []
+# Escala fracionaria no Wayland para telas HiDPI (tag: display)
+desktop_fractional_scaling: false
+# monitors.xml copiado para ~/.config (tag: display). Ex.: "{{ inventory_dir }}/files/monitors.xml"
+desktop_monitors_xml_src: ''
+# Instala driver proprietario recomendado se houver GPU NVIDIA sem driver (tag: gpu)
+desktop_install_gpu_drivers: false
+# Parametros do kernel em GRUB_CMDLINE_LINUX_DEFAULT (tag: grub). Ex.: quiet splash
+desktop_grub_cmdline_linux_default: ''
+# Cria swapfile se nao existir (tag: swap). Ex.: 8G. Nao redimensiona swap existente.
+desktop_swapfile_size: ''
+desktop_swapfile_path: /swap.img
+# power-saver, balanced ou performance (tag: power_profile)
+desktop_power_profile: ''
+# Firewall UFW: nega entrada, libera saida (tag: firewall)
+desktop_ufw_enabled: false
+desktop_ufw_allow_ssh: true
+# Grupos extras do usuario (tag: groups). Grupos inexistentes falham na validacao.
+desktop_user_extra_groups: []

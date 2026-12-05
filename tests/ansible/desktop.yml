@@ -1,0 +1,55 @@
+---
+- name: Validar contrato da role desktop
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ubuntu_desktop_user: tester
+    ubuntu_desktop_home: /home/tester
+    role_path: ../../ansible/roles/desktop
+  vars_files:
+    - ../../ansible/roles/desktop/defaults/main.yml
+  tasks:
+    - name: Confirmar que ajustes da maquina fisica ficam desligados por padrao
+      ansible.builtin.assert:
+        that:
+          - desktop_hostname == ''
+          - desktop_keyboard_layouts == []
+          - not desktop_fractional_scaling | bool
+          - desktop_monitors_xml_src == ''
+          - not desktop_install_gpu_drivers | bool
+          - desktop_grub_cmdline_linux_default == ''
+          - desktop_swapfile_size == ''
+          - desktop_power_profile == ''
+          - not desktop_ufw_enabled | bool
+          - desktop_user_extra_groups == []
+        fail_msg: Defaults da role desktop nao podem conter ajustes especificos de hardware.
+
+    - name: Confirmar imagem de fundo padrao versionada na role
+      ansible.builtin.assert:
+        that:
+          - (role_path ~ '/files/backgrounds/' ~ desktop_wallpaper_file) is file
+          - desktop_wallpaper_file is not search(' ')
+
+    - name: Confirmar chaves dconf absolutas e valores definidos
+      ansible.builtin.assert:
+        that:
+          - item.key is match('^/[a-z0-9/._-]+[a-zA-Z0-9-]$')
+          - item.value | string | length > 0
+        quiet: true
+      loop: >-
+        {{ desktop_appearance_settings + desktop_window_settings + desktop_dock_settings
+           + desktop_input_settings + desktop_power_settings + desktop_privacy_settings
+           + desktop_sound_settings + desktop_files_settings + desktop_clocks_settings }}
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Confirmar ids validos para pastas de aplicativos
+      ansible.builtin.assert:
+        that:
+          - item.id is match('^[A-Za-z0-9_-]+$')
+          - item.name | length > 0
+        quiet: true
+      loop: "{{ desktop_app_folders }}"
+      loop_control:
+        label: "{{ item.id }}"

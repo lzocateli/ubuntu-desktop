@@ -27,7 +27,9 @@ somente como mapa das instrucoes do Copilot.
 Automacao Ansible implementada para Ubuntu Desktop 26.04 LTS amd64. O projeto
 instala aplicativos Flatpak, cliente Nextcloud Desktop, ferramentas de terminal,
 Podman rootless, .NET, PowerShell, Azure CLI, Terraform, kubectl, GitHub CLI,
-1Password, VS Code e uv. A migracao do Snap e opt-in e exige confirmacao
+1Password, VS Code e uv, e aplica as preferencias do desktop GNOME (fundo de
+tela, aparencia, dock, energia, privacidade) pela role `desktop`, com ajustes de
+hardware definidos por host. A migracao do Snap e opt-in e exige confirmacao
 explicita. Montagens persistentes de discos
 sao configuradas manualmente, fora do Ansible; o playbook nao formata discos.
 

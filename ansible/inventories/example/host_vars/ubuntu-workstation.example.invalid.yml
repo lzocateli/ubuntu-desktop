@@ -1,0 +1,15 @@
+---
+# Ajustes especificos da maquina fisica para a role desktop. Copie para
+# host_vars/<host>.yml do inventario privado e remova o que nao se aplica.
+# Tudo aqui fica desligado nos defaults da role.
+desktop_hostname: ubuntu-workstation
+desktop_keyboard_layouts: [us+intl] # teclado ABNT2: [br]
+desktop_xkb_options: []
+desktop_fractional_scaling: false # true em telas HiDPI que usam escala 125%/150%
+desktop_monitors_xml_src: '' # ex.: "{{ inventory_dir }}/files/monitors.xml"
+desktop_install_gpu_drivers: false # true instala driver NVIDIA recomendado
+desktop_grub_cmdline_linux_default: '' # ex.: quiet splash
+desktop_swapfile_size: '' # ex.: 8G; nao redimensiona swap existente
+desktop_power_profile: '' # power-saver, balanced ou performance
+desktop_ufw_enabled: false
+desktop_user_extra_groups: []
