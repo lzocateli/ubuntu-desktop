@@ -17,6 +17,7 @@
     - [Criptografar e descriptografar o Vault](#criptografar-e-descriptografar-o-vault)
   - [Configuracao Git do usuario](#configuracao-git-do-usuario)
   - [Ferramentas de desenvolvimento](#ferramentas-de-desenvolvimento)
+    - [Ferramentas de validacao do projeto](#ferramentas-de-validacao-do-projeto)
   - [SDKs .NET por usuario e global.json](#sdks-net-por-usuario-e-globaljson)
   - [Montagem persistente de disco](#montagem-persistente-de-disco)
   - [Cliente Nextcloud](#cliente-nextcloud)
@@ -79,11 +80,15 @@ O bootstrap nao instala `curl` ou `tar`; dependencias ausentes causam falha ante
 de qualquer download.
 
 A role `base` instala os validadores pelos repositorios Ubuntu: Bats,
-ShellCheck, shfmt, ansible-lint e yamllint. Eles ficam disponiveis no PATH do
-sistema, e a role verifica seus comandos `--version`. Para instalar ou simular,
-use o wrapper com inventario explicito, `--limit` e `--tags base`; acrescente
-`--dry-run` para simular sem instalar dependencias. As versoes acompanham o
-repositorio APT configurado no alvo, nao o ambiente Python do bootstrap.
+ShellCheck, shfmt e yamllint. Eles ficam disponiveis no PATH do sistema, e a
+role verifica seus comandos `--version`. Para instalar ou simular, use o wrapper
+com inventario explicito, `--limit` e `--tags base`; acrescente `--dry-run` para
+simular sem instalar dependencias. As versoes acompanham o repositorio APT
+configurado no alvo.
+
+ansible-lint, Molecule, Pester e PSScriptAnalyzer sao instalados no escopo do
+usuario pela tag `project_tools`; veja
+[Ferramentas de validacao do projeto](#ferramentas-de-validacao-do-projeto).
 
 Comandos de validacao apos instalar, desde a raiz do repositorio:
 
@@ -93,7 +98,12 @@ shellcheck scripts/bash/run-ansible.sh
 shfmt -i 2 -ci -d scripts/bash/run-ansible.sh
 ansible-lint --offline ansible/roles/host_tools/tasks/dotnet-sdk.yml
 yamllint -d relaxed ansible/roles/base/
+pwsh -NoProfile -Command 'Invoke-ScriptAnalyzer -Path scripts/powershell -Recurse -Severity Warning,Error'
+pwsh -NoProfile -Command 'Invoke-Pester -Path tests/powershell -CI'
 ```
+
+Os comandos PowerShell valem quando existirem scripts e suites em
+`scripts/powershell/` e `tests/powershell/`.
 
 ## Importacao grafica de certificados
 
@@ -524,6 +534,49 @@ Tambem define `SSL_CERT_DIR` para o certificado HTTPS de desenvolvimento.
 A role `host_tools` usa explicitamente o executavel do usuario; consulta e
 eventual criacao/confianca do certificado ocorrem somente no modo real.
 
+### Ferramentas de validacao do projeto
+
+A role `terminal` instala, logo apos publicar o uv, as ferramentas exigidas pelas
+instrucoes de validacao do repositorio. Tudo fica no escopo do usuario, sem
+`become`:
+
+| Ferramenta | Versao padrao | Origem e destino |
+| --- | --- | --- |
+| ansible-lint | 26.11.1 | `uv tool install` com `ansible-core==2.22.1`; executavel em `~/.local/bin` |
+| Molecule | 26.12.0 | `uv tool install` com `ansible-core==2.22.1`; driver padrao (delegated), sem plugins |
+| Pester | 6.3.0 | `Install-PSResource` do PSGallery, escopo `CurrentUser` |
+| PSScriptAnalyzer | 1.25.0 | `Install-PSResource` do PSGallery, escopo `CurrentUser` |
+
+O ansible-core das ferramentas Python acompanha a versao do bootstrap
+(`terminal_project_tools_ansible_core_version`). Isso evita o erro
+`Ansible CLI (...) and python module (...) versions do not match` do
+`ansible-lint` do APT, que usa o ansible-core do sistema enquanto o PATH aponta
+para o ansible-core do uv. Por isso o pacote APT `ansible-lint` saiu da role
+`base`; maquinas antigas mantem o pacote instalado, mas `~/.local/bin` tem
+precedencia no PATH. Para remove-lo, revise as dependencias e execute
+`sudo apt remove ansible-lint`.
+
+Requisitos: `uv` (instalado pela propria role) e `pwsh` (role `host_tools`),
+alem de acesso HTTPS ao PyPI e ao PSGallery. As consultas comparam a versao do
+pacote e do ansible-core no ambiente de cada ferramenta e a versao exata de cada
+modulo; somente itens divergentes sao reinstalados, e a segunda aplicacao
+retorna `changed=0`. Em `--check --diff`, a role apenas consulta e informa as
+instalacoes pendentes. Os modulos do PSGallery nao tem SHA-256 fixado; a
+integridade depende do TLS e da versao exata publicada no repositorio.
+
+```bash
+bash scripts/bash/run-ansible.sh \
+  --inventory ansible/inventories/private/lab/hosts.yml \
+  --limit workstation01 --tags project_tools --dry-run
+ansible-lint --version
+molecule --version
+pwsh -NoProfile -Command 'Get-Module -ListAvailable Pester,PSScriptAnalyzer'
+```
+
+Desative com `terminal_project_tools_enabled: false`. Para remover:
+`uv tool uninstall ansible-lint molecule` e, no PowerShell,
+`Uninstall-PSResource -Name Pester,PSScriptAnalyzer -Scope CurrentUser`.
+
 ### SDKs .NET por usuario e global.json
 
 No Ubuntu Desktop 26.04 LTS amd64, `host_tools` instala o SDK 10.0.404,
@@ -757,6 +810,20 @@ A montagem persistente e feita pela role `storage`
 ([Montagem persistente de disco](#montagem-persistente-de-disco)); esta role apenas
 confere se o disco esta montado.
 
+Sem disco adicional, defina no `host_vars` da maquina:
+
+```yaml
+storage_mounts: []
+nextcloud_client_require_mount: false
+nextcloud_client_mount_point: "{{ ubuntu_desktop_home }}"
+nextcloud_client_sync_directory: "{{ ubuntu_desktop_home }}/Nextcloud"
+```
+
+Nesse modo a consulta `findmnt` e dispensada; a pasta usa o disco do home.
+As demais validacoes e a instalacao permanecem iguais. O padrao continua
+exigindo um volume montado, evitando gravar no disco do sistema por engano.
+Nenhum disco e formatado ou montado pela tag `nextcloud`.
+
 A role tambem pre-configura o assistente de conta: grava `overrideServerUrl`,
 `overrideLocalDir` e `forceOverrideServerUrl` na secao `[General]` de
 `~/.config/Nextcloud/nextcloud.cfg` (`0600`). Ao abrir o cliente em uma maquina
@@ -810,21 +877,13 @@ Na sessao GNOME, abra Nextcloud Desktop, confira a URL e a pasta local
 pre-preenchidas e autentique-se. Credenciais nao sao
 armazenadas pela role. Verifique que o disco tem espaco suficiente e backup
 antes da primeira sincronizacao; exclusoes e alteracoes sincronizadas no servidor
-Sem disco adicional, defina no `host_vars` da maquina:
-
-```yaml
-storage_mounts: []
-nextcloud_client_require_mount: false
-nextcloud_client_mount_point: "{{ ubuntu_desktop_home }}"
-nextcloud_client_sync_directory: "{{ ubuntu_desktop_home }}/Nextcloud"
-```
-
-Nesse modo a consulta `findmnt` e dispensada; a pasta usa o disco do home.
-As demais validacoes e a instalacao permanecem iguais. O padrao continua
-exigindo um volume montado, evitando gravar no disco do sistema por engano.
-Nenhum disco e formatado ou montado pela tag `nextcloud`.
-
 podem propagar-se para o disco e vice-versa.
+Antes de concluir o assistente, escolha a opcao de selecionar o que sincronizar
+em vez de sincronizar tudo e marque somente as pastas desejadas. A pasta local
+tambem pode ser alterada no assistente. A automacao nao autentica, nao cria
+pares de sincronizacao nem escolhe pastas remotas por voce. Para mudar depois,
+use as preferencias da conta no cliente; pause a sincronizacao antes de
+reconfigurar e nao apague arquivos como forma de desmarcar pastas.
 
 A URL, a pasta local e o nome do pacote podem ser sobrescritos por
 `nextcloud_client_server_url`, `nextcloud_client_sync_directory` e
@@ -878,12 +937,6 @@ IDs e chaves, antes de executar o Ansible:
 | Titulo atual no Automation | Novo titulo igual ao arquivo local |
 | --- | --- |
 | `proxmox` | `id_ed25519_proxmox` |
-Antes de concluir o assistente, escolha a opcao de selecionar o que sincronizar
-em vez de sincronizar tudo e marque somente as pastas desejadas. A pasta local
-tambem pode ser alterada no assistente. A automacao nao autentica, nao cria
-pares de sincronizacao nem escolhe pastas remotas por voce. Para mudar depois,
-use as preferencias da conta no cliente; pause a sincronizacao antes de
-reconfigurar e nao apague arquivos como forma de desmarcar pastas.
 | `pve-brazildevops` | `id_ed25519_pve_lzocateli` |
 | `hostinger-root` | `id_ed25519_hostinger_root` |
 | `hostinger-brazildevops` | `id_ed25519_hostinger_brazildevops` |
@@ -1258,6 +1311,10 @@ Variaveis principais:
 | `terminal_devops_image` | `docker.io/lzocateli/devops:cpu-v1` | Imagem publica para Node, npm, npx, ng, op e SQLCMD v1.10.0; baixada quando ausente |
 | `terminal_angular_cli_package` | `@angular/cli@latest` | Pacote publico instalado se ausente; fixe versao para reproducibilidade |
 | `terminal_onepassword_home_dir` | `~/.local/share/ubuntu-desktop/onepassword-home` | Home privado da CLI em container |
+| `terminal_project_tools_enabled` | `true` | Instala ansible-lint, Molecule, Pester e PSScriptAnalyzer no escopo do usuario |
+| `terminal_project_tools_ansible_core_version` | `2.22.1` | ansible-core dos ambientes uv; mantenha igual ao bootstrap |
+| `terminal_project_tools_python` | ansible-lint 26.11.1 e molecule 26.12.0 | Ferramentas Python com versao fixa |
+| `terminal_project_tools_powershell_modules` | Pester 6.3.0 e PSScriptAnalyzer 1.25.0 | Modulos PowerShell com versao fixa |
 | `terminal_copilot_cli_version` | `1.0.91` | Versao standalone do Copilot CLI instalada no host |
 | `terminal_copilot_cli_checksum` | SHA-256 do release 1.0.91 | Integridade do tarball Linux x64 |
 | `terminal_onepassword_env_enabled` | `false` | Baixa o `.env` e persiste exports no profile |
@@ -1368,6 +1425,7 @@ Dados removidos nao possuem rollback automatico.
 | `nextcloud` | Cliente Nextcloud Desktop, pasta de sincronizacao e LibreOffice Writer/Calc |
 | `host_tools` | Podman rootless, SDKs e CLIs |
 | `terminal` | Shell, Git, chaves SSH, fontes NuGet, uv, prompt e fonte |
+| `project_tools` | ansible-lint, Molecule, Pester e PSScriptAnalyzer no escopo do usuario |
 | `zsh` | Tema Oh My Posh e configuracao de historico do ZSH; requer ferramentas instaladas |
 | `claude_tmux` | `claude-tmux`, `claude-lab` (modo remoto) e aliases `cl`, `clc` e `clr` |
 | `wireguard` | Perfis WireGuard do 1Password importados no NetworkManager, sem conexao automatica |
@@ -1429,6 +1487,7 @@ ansible-playbook -i inventories/example/hosts.yml \
   playbooks/configure-workstation.yml --syntax-check
 ansible-playbook -i localhost, ../tests/ansible/nextcloud-client.yml
 ansible-playbook -i localhost, ../tests/ansible/terminal-zsh.yml
+bats ../tests/bash/project-tools.bats
 ansible-playbook -i inventories/example/hosts.yml \
   playbooks/configure-workstation.yml --list-hosts --list-tasks
 ```

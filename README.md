@@ -350,8 +350,12 @@ copilot --version
 
 ## Desenvolvimento e Validacao
 
-Leia regras da tecnologia antes de implementar. Instale ferramentas separadamente;
-nao durante ajuda/dry-run. Git e necessario para obter o repositorio.
+Leia regras da tecnologia antes de implementar. Git e necessario para obter o
+repositorio. Bats, ShellCheck, shfmt e yamllint vem da role `base`; ansible-lint,
+Molecule, Pester e PSScriptAnalyzer vem da tag `project_tools` da role
+`terminal`, no escopo do usuario
+([detalhes](docs/automacao-ansible.md#ferramentas-de-validacao-do-projeto)).
+Nenhuma ferramenta e instalada durante ajuda ou dry-run.
 
 | Tecnologia | Verificacoes |
 | --- | --- |

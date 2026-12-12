@@ -1,0 +1,183 @@
+---
+# Ferramentas de validacao do proprio repositorio, instaladas no escopo do usuario.
+- name: Validar versoes fixadas das ferramentas do projeto
+  ansible.builtin.assert:
+    that:
+      - terminal_project_tools_ansible_core_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+      - item.version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+      - item.name is match('^[A-Za-z][A-Za-z0-9.-]*$')
+    fail_msg: Ferramentas do projeto exigem nome simples e versao fixa X.Y.Z.
+  loop: "{{ terminal_project_tools_python + terminal_project_tools_powershell_modules }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Consultar diretorios de ferramentas do uv
+  ansible.builtin.command:
+    argv: "{{ ['uv', 'tool', 'dir'] + item }}"
+  environment:
+    HOME: "{{ ubuntu_desktop_home }}"
+  loop:
+    - []
+    - [--bin]
+  register: terminal_project_tools_uv_dirs
+  changed_when: false
+  check_mode: false
+  failed_when: terminal_project_tools_uv_dirs.rc != 0 and not ansible_check_mode
+
+- name: Consultar versoes das ferramentas Python do projeto
+  ansible.builtin.command:
+    argv:
+      - "{{ terminal_project_tools_uv_dirs.results[0].stdout }}/{{ item.name }}/bin/python"
+      - -c
+      - "from importlib.metadata import version; print(version('{{ item.name }}'), version('ansible-core'))"
+  loop: "{{ terminal_project_tools_python }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: terminal_project_tools_python_state
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: terminal_project_tools_uv_dirs.results | selectattr('rc', 'ne', 0) | list | length == 0
+
+- name: Informar ferramentas Python pendentes em check mode
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.item.name }} {{ item.item.version }} com ansible-core
+      {{ terminal_project_tools_ansible_core_version }} seria instalado via uv tool;
+      nada foi alterado.
+  loop: "{{ terminal_project_tools_python_state.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when:
+    - ansible_check_mode
+    - item.stdout | default('') != item.item.version ~ ' ' ~ terminal_project_tools_ansible_core_version
+
+- name: Instalar ferramentas Python do projeto com uv
+  ansible.builtin.command:
+    argv:
+      - uv
+      - tool
+      - install
+      - --force
+      - "{{ item.item.name }}=={{ item.item.version }}"
+      - --with
+      - "ansible-core=={{ terminal_project_tools_ansible_core_version }}"
+  environment:
+    HOME: "{{ ubuntu_desktop_home }}"
+  loop: "{{ terminal_project_tools_python_state.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - item.stdout | default('') != item.item.version ~ ' ' ~ terminal_project_tools_ansible_core_version
+
+- name: Validar ferramentas Python do projeto
+  ansible.builtin.command:
+    argv:
+      - "{{ terminal_project_tools_uv_dirs.results[0].stdout }}/{{ item.name }}/bin/python"
+      - -c
+      - "from importlib.metadata import version; print(version('{{ item.name }}'), version('ansible-core'))"
+  loop: "{{ terminal_project_tools_python }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: terminal_project_tools_python_validation
+  changed_when: false
+  failed_when: >-
+    terminal_project_tools_python_validation.rc != 0 or
+    terminal_project_tools_python_validation.stdout !=
+    item.version ~ ' ' ~ terminal_project_tools_ansible_core_version
+  when: not ansible_check_mode
+
+- name: Validar executaveis publicados pelo uv
+  ansible.builtin.stat:
+    path: "{{ terminal_project_tools_uv_dirs.results[1].stdout }}/{{ item.name }}"
+  loop: "{{ terminal_project_tools_python }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: terminal_project_tools_python_bin
+  failed_when: not (terminal_project_tools_python_bin.stat.executable | default(false))
+  when: not ansible_check_mode
+
+- name: Consultar modulos PowerShell do projeto
+  ansible.builtin.command:
+    argv:
+      - pwsh
+      - -NoLogo
+      - -NoProfile
+      - -NonInteractive
+      - -Command
+      - >-
+        $ErrorActionPreference = 'Stop';
+        $spec = @{ ModuleName = '{{ item.name }}'; RequiredVersion = '{{ item.version }}' };
+        if (Get-Module -ListAvailable -FullyQualifiedName $spec) { 'present' } else { 'absent' }
+  environment:
+    HOME: "{{ ubuntu_desktop_home }}"
+  loop: "{{ terminal_project_tools_powershell_modules }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+  register: terminal_project_tools_powershell_state
+  changed_when: false
+  check_mode: false
+  failed_when: >-
+    not ansible_check_mode and
+    (terminal_project_tools_powershell_state.rc != 0 or
+     terminal_project_tools_powershell_state.stdout not in ['present', 'absent'])
+
+- name: Informar modulos PowerShell pendentes em check mode
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.item.name }} {{ item.item.version }} seria instalado do PSGallery
+      em escopo CurrentUser; nada foi alterado.
+  loop: "{{ terminal_project_tools_powershell_state.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when:
+    - ansible_check_mode
+    - item.stdout | default('') != 'present'
+
+- name: Instalar modulos PowerShell do projeto
+  ansible.builtin.command:
+    argv:
+      - pwsh
+      - -NoLogo
+      - -NoProfile
+      - -NonInteractive
+      - -Command
+      - >-
+        $ErrorActionPreference = 'Stop';
+        Install-PSResource -Name '{{ item.item.name }}' -Version '{{ item.item.version }}'
+        -Repository PSGallery -Scope CurrentUser -TrustRepository -AcceptLicense -Quiet
+  environment:
+    HOME: "{{ ubuntu_desktop_home }}"
+  loop: "{{ terminal_project_tools_powershell_state.results }}"
+  loop_control:
+    label: "{{ item.item.name }} {{ item.item.version }}"
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - item.stdout != 'present'
+
+- name: Validar modulos PowerShell do projeto
+  ansible.builtin.command:
+    argv:
+      - pwsh
+      - -NoLogo
+      - -NoProfile
+      - -NonInteractive
+      - -Command
+      - >-
+        $ErrorActionPreference = 'Stop';
+        $spec = @{ ModuleName = '{{ item.name }}'; RequiredVersion = '{{ item.version }}' };
+        if (Get-Module -ListAvailable -FullyQualifiedName $spec) { 'present' } else { 'absent' }
+  environment:
+    HOME: "{{ ubuntu_desktop_home }}"
+  loop: "{{ terminal_project_tools_powershell_modules }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+  register: terminal_project_tools_powershell_validation
+  changed_when: false
+  failed_when: >-
+    terminal_project_tools_powershell_validation.rc != 0 or
+    terminal_project_tools_powershell_validation.stdout != 'present'
+  when: not ansible_check_mode
