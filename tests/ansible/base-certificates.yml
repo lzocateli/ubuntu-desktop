@@ -21,7 +21,7 @@
           - "'bats' in base_packages"
           - "'shellcheck' in base_packages"
           - "'shfmt' in base_packages"
-          - "'ansible-lint' in base_packages"
+          - "'ansible-lint' not in base_packages"
           - "'yamllint' in base_packages"
 
     - name: Carregar tasks base sem executar instalacoes

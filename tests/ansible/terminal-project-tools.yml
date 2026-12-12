@@ -1,0 +1,21 @@
+---
+- name: Validar ferramentas do projeto em fixture com uv e pwsh simulados
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ubuntu_desktop_home: "{{ lookup('env', 'FIXTURE_HOME') }}"
+  vars_files:
+    - ../../ansible/roles/terminal/defaults/main.yml
+  tasks:
+    - name: Exigir fixture explicita e comandos simulados
+      ansible.builtin.assert:
+        that:
+          - ubuntu_desktop_home.startswith('/tmp/')
+          - lookup('env', 'FIXTURE_BIN').startswith('/tmp/')
+          - lookup('env', 'PATH').split(':')[0] == lookup('env', 'FIXTURE_BIN')
+
+    - name: Exercitar instalacao das ferramentas do projeto
+      ansible.builtin.include_role:
+        name: terminal
+        tasks_from: project-tools
