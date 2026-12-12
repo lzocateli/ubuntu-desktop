@@ -184,7 +184,8 @@ lsblk -o NAME,MODEL,SIZE,FSTYPE,UUID "$DISK"   # anote o UUID da nova particao
 Se o GNOME ja montou o disco automaticamente em `/media/...`, desmonte-o pelo
 Nautilus ou com `udisksctl unmount -b /dev/disk/by-uuid/<UUID>`: a role recusa
 um disco montado em outro caminho. Em uma maquina sem disco de dados, deixe
-`storage_mounts: []` e aplique o playbook com `--skip-tags nextcloud`. Para
+`storage_mounts: []` e configure o Nextcloud para usar o home conforme
+[Cliente Nextcloud](docs/automacao-ansible.md#cliente-nextcloud). Para
 montar manualmente, sem Ansible, veja
 [Montagem persistente de disco](docs/automacao-ansible.md#montagem-persistente-de-disco).
 

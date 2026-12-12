@@ -1,8 +1,8 @@
 ---
 nextcloud_client_server_url: https://meudrive.lzoca/
-# Ponto de montagem do disco de dados, individual de cada maquina. A montagem
-# persistente e manual (README, passo "Montar o disco de dados").
+# Diretorio base; por padrao exige disco montado pela role storage.
 nextcloud_client_mount_point: /mnt/kingston
+nextcloud_client_require_mount: true
 nextcloud_client_sync_directory: "{{ nextcloud_client_mount_point }}/Nextcloud"
 nextcloud_client_package: nextcloud-desktop
 # Preenche servidor e pasta local no assistente de conta do cliente

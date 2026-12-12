@@ -810,6 +810,20 @@ Na sessao GNOME, abra Nextcloud Desktop, confira a URL e a pasta local
 pre-preenchidas e autentique-se. Credenciais nao sao
 armazenadas pela role. Verifique que o disco tem espaco suficiente e backup
 antes da primeira sincronizacao; exclusoes e alteracoes sincronizadas no servidor
+Sem disco adicional, defina no `host_vars` da maquina:
+
+```yaml
+storage_mounts: []
+nextcloud_client_require_mount: false
+nextcloud_client_mount_point: "{{ ubuntu_desktop_home }}"
+nextcloud_client_sync_directory: "{{ ubuntu_desktop_home }}/Nextcloud"
+```
+
+Nesse modo a consulta `findmnt` e dispensada; a pasta usa o disco do home.
+As demais validacoes e a instalacao permanecem iguais. O padrao continua
+exigindo um volume montado, evitando gravar no disco do sistema por engano.
+Nenhum disco e formatado ou montado pela tag `nextcloud`.
+
 podem propagar-se para o disco e vice-versa.
 
 A URL, a pasta local e o nome do pacote podem ser sobrescritos por
@@ -864,6 +878,12 @@ IDs e chaves, antes de executar o Ansible:
 | Titulo atual no Automation | Novo titulo igual ao arquivo local |
 | --- | --- |
 | `proxmox` | `id_ed25519_proxmox` |
+Antes de concluir o assistente, escolha a opcao de selecionar o que sincronizar
+em vez de sincronizar tudo e marque somente as pastas desejadas. A pasta local
+tambem pode ser alterada no assistente. A automacao nao autentica, nao cria
+pares de sincronizacao nem escolhe pastas remotas por voce. Para mudar depois,
+use as preferencias da conta no cliente; pause a sincronizacao antes de
+reconfigurar e nao apague arquivos como forma de desmarcar pastas.
 | `pve-brazildevops` | `id_ed25519_pve_lzocateli` |
 | `hostinger-root` | `id_ed25519_hostinger_root` |
 | `hostinger-brazildevops` | `id_ed25519_hostinger_brazildevops` |
