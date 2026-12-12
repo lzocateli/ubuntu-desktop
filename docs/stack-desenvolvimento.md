@@ -13,6 +13,7 @@
     - [Remmina](#remmina)
     - [Flatseal](#flatseal)
     - [Extension Manager](#extension-manager)
+    - [Galaxy Buds Client](#galaxy-buds-client)
   - [Ferramentas de terminal](#ferramentas-de-terminal)
     - [Git](#git)
     - [OpenSSH](#openssh)
@@ -133,6 +134,18 @@ flatpak info com.github.tchx84.Flatseal
 sudo flatpak install -y flathub com.mattjakeman.ExtensionManager
 flatpak info com.mattjakeman.ExtensionManager
 ```
+
+### Galaxy Buds Client
+
+```bash
+sudo flatpak install -y flathub me.timschneeberger.GalaxyBudsClient
+flatpak info me.timschneeberger.GalaxyBudsClient
+```
+
+[Galaxy Buds Client](https://github.com/timschneeb/GalaxyBudsClient) e um
+gerenciador nao oficial para fones Samsung Galaxy Buds. Pareie os fones pelo
+Bluetooth do GNOME antes de abrir o aplicativo; o teste funcional exige os
+fones e o adaptador Bluetooth reais.
 
 ## Ferramentas de terminal
 
@@ -746,6 +759,7 @@ Execute sem expor tokens ou dados de inventario:
 ```bash
 flatpak info com.usebruno.Bruno && flatpak info com.microsoft.Edge
 flatpak info org.remmina.Remmina
+flatpak info me.timschneeberger.GalaxyBudsClient
 git --version && ssh -V && zsh --version && tmux -V && tilix --version
 podman info --format '{{.Host.Security.Rootless}}' &&
   podman --version && podman compose version

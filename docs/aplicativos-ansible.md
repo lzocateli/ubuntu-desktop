@@ -63,6 +63,7 @@ Flatpak, o remote e cada aplicativo com `flatpak info`.
 | Extension Manager | `com.mattjakeman.ExtensionManager` | Instalacao de sistema pelo Flathub | Instalado |
 | WhatsApp (ZapZap) | `com.rtosta.zapzap` | Cliente nao oficial do WhatsApp Web pelo Flathub | Instalado |
 | Telegram Desktop | `org.telegram.desktop` | Instalacao de sistema pelo Flathub | Instalado |
+| Galaxy Buds Client | `me.timschneeberger.GalaxyBudsClient` | Cliente nao oficial para fones Samsung Galaxy Buds pelo Flathub; usa Bluetooth do host | Instalado |
 
 Firefox e habilitado com `flatpak_apps_install_firefox: true`. Login, RDP e
 extensoes GNOME exigem validacao manual na sessao grafica.
@@ -114,6 +115,15 @@ WhatsApp e acessado pelo ZapZap, nao por um aplicativo oficial da Meta para Linu
 Abra `flatpak run com.rtosta.zapzap` na sessao grafica e vincule o dispositivo
 pelo celular. Para Telegram, abra `flatpak run org.telegram.desktop` e autentique
 sua conta. A automacao nao gerencia credenciais nem mensagens.
+
+O [Galaxy Buds Client](https://github.com/timschneeb/GalaxyBudsClient) e um
+gerenciador comunitario, sem suporte da Samsung, para os fones Galaxy Buds. O
+Flatpak verificado no Flathub declara acesso a Bluetooth (BlueZ), rede e
+dispositivos; revise ou restrinja essas permissoes no Flatseal se necessario.
+Pareie os fones pelas configuracoes de Bluetooth do GNOME e depois abra
+`flatpak run me.timschneeberger.GalaxyBudsClient` na sessao grafica. A
+automacao nao pareia dispositivos nem altera firmware; atualizacoes de firmware
+feitas pelo aplicativo sao de responsabilidade do usuario.
 
 Spotify e KeePassXC foram excluidos do escopo. A automacao garante que seus
 Flatpaks estejam ausentes, inclusive em maquinas configuradas por uma versao

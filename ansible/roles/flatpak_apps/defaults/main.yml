@@ -12,6 +12,7 @@ flatpak_apps_packages:
   - com.mattjakeman.ExtensionManager
   - com.rtosta.zapzap
   - org.telegram.desktop
+  - me.timschneeberger.GalaxyBudsClient
 flatpak_apps_removed_packages:
   - com.spotify.Client
   - org.keepassxc.KeePassXC
