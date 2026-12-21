@@ -72,20 +72,26 @@ apagaria seus ajustes.
 1. **Ainda no Windows**, baixe na [página de BIOS da ASUS](https://www.asus.com/supportonly/rog%20strix%20z490-g%20gaming/helpdesk_bios/)
    o **Intel ME Update Tool 14.1.79.2540** e execute-o primeiro, como a ASUS
    orienta para sair da BIOS 0607. Sem ME atualizado, não aplique a 3401.
-   A versão instalada hoje é **14.0.33.1125** (`Main` → `ME FW Version`;
-   também em `Advanced` → `PCH-FW Configuration`); depois da atualização, a
-   mesma tela deve mostrar 14.1.79.2540.
+   Antes do update, a versão era **14.0.33.1125** (`Main` → `ME FW Version`;
+   também em `Advanced` → `PCH-FW Configuration`).
 
-   > **Erro `Please check MEI Driver is installed.`** O zip da ASUS extrai
-   > para uma pasta com espaço no nome (`MEUpdateTool_14.1.79.2540v5 _T`).
-   > A ferramenta chama `FW\ver64.bat` e não consegue ler a versão por causa
-   > desse espaço, exibindo o aviso mesmo com o driver presente (nesta máquina,
-   > `Intel(R) Management Engine Interface #1` 2406.5.5.0, serviço `MEIx64`,
-   > status OK). Execute a cópia sem espaço: `E:\MEUpdateTool\MEUpdateTool.exe`
-   > ou `D:\ASUS-Z490-G\MEUpdateTool\MEUpdateTool.exe`. Diagnóstico de leitura,
-   > sem gravar nada, em terminal administrador dentro de `MEUpdateTool\FW`:
-   > `.\FWUpdLcl64.exe -FWVER` (atual 14.0.33.1125) e
-   > `.\FWUpdLcl64.exe -FWVER ME.bin` (pacote 14.1.79.2540).
+   > **Erro `Please check MEI Driver is installed.`** Nesta máquina o
+   > dispositivo `Intel(R) Management Engine Interface #1` estava com status
+   > OK e driver 2406.5.5.0, apesar do aviso do utilitário ASUS. A causa exata
+   > da checagem não foi confirmada. O update foi aplicado diretamente pelo
+   > utilitário Intel, em terminal **administrador**, dentro de
+   > `E:\MEUpdateTool\FW`:
+   >
+   > ```powershell
+   > .\FWUpdLcl64.exe -FWVER
+   > .\FWUpdLcl64.exe -FWVER ME.bin
+   > .\FWUpdLcl64.exe -f .\ME.bin -allowsv
+   > ```
+   >
+   > Resultado em 21/12/2026: antes 14.0.33.1125, pacote 14.1.79.2540; o
+   > gravador retornou código 0 e a leitura posterior reportou
+   > **14.1.79.2540**. Reinicie o Windows e confirme a mesma versão no UEFI
+   > (`Main` → `ME FW Version`) antes de gravar a BIOS 3401.
 2. Baixe a BIOS **3401** do modelo **sem `(WI-FI)`**, confira o hash publicado
    e copie o arquivo `.CAP` para a raiz do pendrive FAT32.
 3. No UEFI: `Tool` → `ASUS EZ Flash 3 Utility` → `via Storage Device(s)` →
