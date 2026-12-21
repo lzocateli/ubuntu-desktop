@@ -72,20 +72,26 @@ apagaria seus ajustes.
 1. **Ainda no Windows**, baixe na [página de BIOS da ASUS](https://www.asus.com/supportonly/rog%20strix%20z490-g%20gaming/helpdesk_bios/)
    o **Intel ME Update Tool 14.1.79.2540** e execute-o primeiro, como a ASUS
    orienta para sair da BIOS 0607. Sem ME atualizado, não aplique a 3401.
-   A versão instalada hoje é **14.0.33.1125** (`Main` → `ME FW Version`;
-   também em `Advanced` → `PCH-FW Configuration`); depois da atualização, a
-   mesma tela deve mostrar 14.1.79.2540.
+   Antes do update, a versão era **14.0.33.1125** (`Main` → `ME FW Version`;
+   também em `Advanced` → `PCH-FW Configuration`).
 
-   > **Erro `Please check MEI Driver is installed.`** O zip da ASUS extrai
-   > para uma pasta com espaço no nome (`MEUpdateTool_14.1.79.2540v5 _T`).
-   > A ferramenta chama `FW\ver64.bat` e não consegue ler a versão por causa
-   > desse espaço, exibindo o aviso mesmo com o driver presente (nesta máquina,
-   > `Intel(R) Management Engine Interface #1` 2406.5.5.0, serviço `MEIx64`,
-   > status OK). Execute a cópia sem espaço: `E:\MEUpdateTool\MEUpdateTool.exe`
-   > ou `D:\ASUS-Z490-G\MEUpdateTool\MEUpdateTool.exe`. Diagnóstico de leitura,
-   > sem gravar nada, em terminal administrador dentro de `MEUpdateTool\FW`:
-   > `.\FWUpdLcl64.exe -FWVER` (atual 14.0.33.1125) e
-   > `.\FWUpdLcl64.exe -FWVER ME.bin` (pacote 14.1.79.2540).
+   > **Erro `Please check MEI Driver is installed.`** Nesta máquina o
+   > dispositivo `Intel(R) Management Engine Interface #1` estava com status
+   > OK e driver 2406.5.5.0, apesar do aviso do utilitário ASUS. A causa exata
+   > da checagem não foi confirmada. O update foi aplicado diretamente pelo
+   > utilitário Intel, em terminal **administrador**, dentro de
+   > `E:\MEUpdateTool\FW`:
+   >
+   > ```powershell
+   > .\FWUpdLcl64.exe -FWVER
+   > .\FWUpdLcl64.exe -FWVER ME.bin
+   > .\FWUpdLcl64.exe -f .\ME.bin -allowsv
+   > ```
+   >
+   > Resultado em 21/12/2026: antes 14.0.33.1125, pacote 14.1.79.2540; o
+   > gravador retornou código 0 e a leitura posterior reportou
+   > **14.1.79.2540**. Reinicie o Windows e confirme a mesma versão no UEFI
+   > (`Main` → `ME FW Version`) antes de gravar a BIOS 3401.
 2. Baixe a BIOS **3401** do modelo **sem `(WI-FI)`**, confira o hash publicado
    e copie o arquivo `.CAP` para a raiz do pendrive FAT32.
 3. No UEFI: `Tool` → `ASUS EZ Flash 3 Utility` → `via Storage Device(s)` →
@@ -329,10 +335,13 @@ Não encaminhe portas UDP de broadcast na Internet. Use uma destas opções:
 <a id="desligar"></a>
 ## Desligar e reiniciar remotamente
 
-Ao desligar o nó, o serviço `pve-guests` desliga as VMs primeiro. Para que
-seja limpo, instale e ative o **QEMU Guest Agent** nas duas VMs
-(`Options` → `QEMU Guest Agent` = Enabled) e configure `Start at boot` = Yes
-e a ordem/tempo em `Start/Shutdown order`.
+Ao desligar o nó, o serviço `pve-guests` desliga as VMs primeiro. O
+**QEMU Guest Agent** é recomendado para um desligamento mais confiável e
+integração com o host; instale-o dentro das VMs e habilite
+`Options` → `QEMU Guest Agent` = Enabled. Sem o agente, o Proxmox envia um
+evento ACPI de desligamento, cujo resultado depende do suporte e da
+configuração do sistema convidado. Configure também `Start at boot` = Yes e
+a ordem/tempo em `Start/Shutdown order`.
 
 | Meio | Desligar | Reiniciar |
 | --- | --- | --- |
@@ -388,11 +397,12 @@ foreach ($n in 'VT', 'FastBoot', 'StateAfterG3', 'HyperThreading', 'PrimaryDispl
 
 Esperado após o tutorial: `VT` = 1, `FastBoot` = 0, `StateAfterG3` = 0
 (religa após queda; mapeamento Intel/AMI), `VirtualizationFirmwareEnabled`
-= `True` e BIOS `3401`. `ErP Ready` e `Power On By PCI-E` não são expostos
-por essa interface: confirme pelos LEDs da porta com a máquina desligada e
-com um pacote mágico. Ligar o Hyper-V ou a Segurança Baseada em
-Virtualização faz `VirtualizationFirmwareEnabled` aparecer como `False`
-mesmo com VT-x ativo; nesse caso, use a opção `VT`.
+= `True` e BIOS `3401`. A Microsoft define `VirtualizationFirmwareEnabled`
+como verdadeiro quando o firmware habilitou as extensões de virtualização;
+se retornar `False`, confira a opção `VT` no UEFI e não descarte o resultado
+por ter Hyper-V ou Segurança Baseada em Virtualização ativos. `ErP Ready` e
+`Power On By PCI-E` não são expostos por essa interface: confirme pelos LEDs
+da porta com a máquina desligada e com um pacote mágico.
 
 ### Checklist
 

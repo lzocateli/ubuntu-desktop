@@ -128,13 +128,15 @@ O firmware instalado é **AMI/ASUS 0607**; o SMBIOS indica maio de 2020 e
 a ASUS lista a publicação em junho de 2020. A página do modelo lista
 **3401** (19/08/2026), com recomendação de atualizar **Intel ME para
 14.1.79.2540 antes** e disponibiliza `MEUpdateTool` `14.1.79.2540v5`.
-A versão instalada do ME, confirmada na tela `Main` (`ME FW Version`, fotos
-de 21/12/2026), é **14.0.33.1125**: aplique o ME
-14.1.79.2540 antes da BIOS 3401. Revise as instruções oficiais e
-eventuais pré-requisitos para sair da 0607 **antes de apagar o Windows**,
-depois de testar o backup, com alimentação estável. Não use firmware da
-variante Wi-Fi. Secure Boot aparece desligado no registro do Windows; o
-cmdlet de checagem direta e as consultas do TPM tiveram acesso negado. Confirme
+A versão do ME era **14.0.33.1125** na tela `Main` (`ME FW Version`, fotos
+de 21/12/2026). Em 21/12/2026 foi atualizado pelo utilitário Intel
+`FWUpdLcl64.exe` para **14.1.79.2540**, confirmado por leitura posterior
+(`-FWVER`, código de saída 0). Reinicie e confirme a versão no UEFI antes de
+aplicar a BIOS 3401. Revise as instruções oficiais e eventuais pré-requisitos
+para sair da 0607 **antes de apagar o Windows**, depois de testar o backup,
+com alimentação estável. Não use firmware da variante Wi-Fi. Secure Boot
+aparece desligado no registro do Windows; o cmdlet de checagem direta e as
+consultas do TPM tiveram acesso negado. Confirme
 Secure Boot e PTT no UEFI, sem limpar o TPM nem apagar suas chaves.
 
 <a id="bios"></a>
@@ -235,7 +237,7 @@ os itens marcados com "conferir" devem ser confirmados na própria tela.
 | Advanced → CPU Configuration (11:25) | SGX / Tcc Offset Time Window / Hardware Prefetcher / Adjacent Cache Line Prefetch | Disabled / Auto / Enabled / Enabled | Valores lidos com o desalinhamento de uma linha da foto. |
 | Advanced → CPU Configuration (11:25) | Active Processor Cores / Hyper-Threading / MonitorMWait | All / Enabled / Enabled | Adequado para Proxmox. |
 | Advanced → CPU Configuration (11:25) | CPU Signature / Microcode Revision | `0xA0653` / `CC` (0xCC) | Assinatura CPUID do Comet Lake e revisão de microcódigo carregada pela BIOS 0607. |
-| Main (11:23) | ME FW Version | **14.0.33.1125** | Atualizar para 14.1.79.2540 antes da BIOS 3401. |
+| Main (11:23) | ME FW Version | **14.0.33.1125** (foto; atualizado depois para 14.1.79.2540, confirmado por software) | Confirmar 14.1.79.2540 no UEFI após reiniciar, antes da BIOS 3401. |
 | Main (11:23) | Build Date / EC / LED EC1 / PCH Stepping | 05/29/2020 / `MBEC-CML-0315` / `AULA3-6K75-0203` / A0 | Inventário do firmware auxiliar. |
 | Extras | ASUS SP / Cooler score | SP 126 / 150 pts | Informativo. |
 
