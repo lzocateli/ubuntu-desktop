@@ -102,6 +102,8 @@ o [mapa auxiliar de instrucoes](.github/README-copilot.md) e as
 
 ## Documentacao
 
+- [Diagnóstico da estação ASUS e base para Proxmox VE, RHEL 10 e Windows 11](docs/diagnostico-proxmox-asus.md)
+- [BIOS ASUS Z490 para Proxmox VE, Wake-on-LAN e energia remota](docs/bios-asus-z490-proxmox.md)
 - [Tutorial da stack de desenvolvimento](docs/stack-desenvolvimento.md)
 - [Aplicativos cobertos pelo Ansible](docs/aplicativos-ansible.md)
 - [Guia operacional da automacao Ansible](docs/automacao-ansible.md)
