@@ -1,5 +1,8 @@
 export SSL_CERT_DIR="${SSL_CERT_DIR:-$HOME/.aspnet/dev-certs/trust:/usr/lib/ssl/certs}"
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
+{% if terminal_ansible_editor | default('nano') | length > 0 %}
+export ANSIBLE_EDITOR="${ANSIBLE_EDITOR:-{{ terminal_ansible_editor | default('nano') }}}"
+{% endif %}
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *) export PATH="$HOME/.local/bin:$PATH" ;;

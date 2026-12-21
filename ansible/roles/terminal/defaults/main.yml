@@ -32,6 +32,8 @@ terminal_vscode_terminal_font_family: MesloLGM Nerd Font
 terminal_vscode_settings_path: "{{ ubuntu_desktop_home }}/.config/Code/User/settings.json"
 terminal_vscode_profiles_path: "{{ terminal_vscode_settings_path | dirname }}/profiles"
 terminal_devops_image: docker.io/lzocateli/devops:cpu-v1
+# Editor do ansible-vault edit/create (ANSIBLE_EDITOR); nao altera o EDITOR global
+terminal_ansible_editor: nano
 terminal_angular_cli_package: '@angular/cli@latest'
 terminal_onepassword_home_dir: "{{ ubuntu_desktop_home }}/.local/share/ubuntu-desktop/onepassword-home"
 terminal_copilot_cli_version: 1.0.91
