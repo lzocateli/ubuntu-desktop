@@ -5,6 +5,8 @@
 - [Escopo e parecer](#escopo)
 - [Inventário físico e lógico](#inventario)
 - [Pilha da BIOS e firmware](#firmware)
+- [Estado atual: virtualização e Wake-on-LAN](#estado-atual)
+  - [Evidências das telas da BIOS](#fotos-bios)
 - [Ajustes da BIOS para o Proxmox](#bios)
 - [Software ASUS no Windows e no Linux](#software)
 - [RGB no Proxmox](#rgb)
@@ -18,7 +20,9 @@
 
 Coleta de **21/12/2026** na estação física ASUS, com Windows 11 Pro x64 22H2
 (build 22621.4317), em sessão PowerShell não elevada (exceto a leitura de
-sensores da pilha, feita elevada e somente leitura). O Windows atual é a origem
+sensores e opções da BIOS, feita elevada e somente leitura). **Reanálise às
+12:40 (UTC−3)**, após o boot das 12:35 com a memória reencaixada: os quatro
+módulos passaram a ser reconhecidos (32 GiB). O Windows atual é a origem
 do inventário, **não** a imagem recomendada para a nova VM. O destino considerado
 é **um nó físico Proxmox VE (PVE)** com **duas VMs**, RHEL 10 e Windows 11. Não
 é um cluster de dois nós; esse desenho não oferece alta disponibilidade e não
@@ -26,11 +30,12 @@ requer virtualização aninhada. O host dispensa sessão gráfica de desktop; pr
 monitor e teclado para firmware, instalação e recuperação local.
 
 **Parecer: apto em princípio para laboratório/uso leve, ainda não liberado
-para formatação.** O i5 tem suporte de hardware à virtualização, mas o Windows
-reporta VT-x desativado no firmware. Os dois SSDs apresentam o mesmo `UniqueId`
+para formatação.** O i5 tem suporte de hardware à virtualização, mas o
+**VT-x continua desligado na BIOS** na reanálise, e a BIOS continua na 0607
+(ver [estado atual](#estado-atual)). Os dois SSDs apresentam o mesmo `UniqueId`
 e ainda não têm diagnóstico SMART. Falta comprovar o backup com restauração.
-Com 16 GiB, as duas VMs cabem em configuração inicial conservadora; **32 GiB**
-é a primeira expansão recomendada para uso simultâneo frequente.
+Com **32 GiB** (4 × 8 GiB, dual-channel), as duas VMs cabem com folga em uso
+simultâneo; a expansão de memória deixou de ser pré-requisito.
 
 <a id="inventario"></a>
 ## Inventário físico e lógico
@@ -38,15 +43,15 @@ Com 16 GiB, as duas VMs cabem em configuração inicial conservadora; **32 GiB**
 | Componente | Evidência da coleta |
 | --- | --- |
 | Placa-mãe | ASUSTeK ROG STRIX Z490-G GAMING, `Rev 1.xx`, chipset Intel Z490. É a variante sem `(WI-FI)` no identificador; o Wi-Fi detectado é USB. Gabinete reportado pelo SMBIOS como desktop. |
-| CPU | Intel Core i5-10400 x86-64, 6 núcleos/12 threads, 2,90 GHz base, turbo de até 4,30 GHz segundo a Intel, 12 MiB de cache L3. WMI: `VMMonitorModeExtensions=True`, `SecondLevelAddressTranslationExtensions=True`, `VirtualizationFirmwareEnabled=False`; sem hipervisor ativo. VT-d é suportado pelo processador, mas seu estado no host não foi medido. |
-| Memória | 16 GiB instalados: 2 × 8 GiB A-DATA `DDR4 2666`, DIMM DDR4-2666 a 1,20 V, sem ECC. Quatro slots reportados; SMBIOS indica `ChannelA-DIMM1` e `ChannelA-DIMM2`. Confirme os slots físicos e dual-channel no UEFI; os nomes SMBIOS não substituem a serigrafia nem o manual. Para ampliar, prefira kit 2 × 16 GiB compatível, nos slots recomendados no manual, sem overclock na linha de base. |
+| CPU | Intel Core i5-10400 x86-64, 6 núcleos/12 threads, 2,90 GHz base, turbo de até 4,30 GHz segundo a Intel, 12 MiB de cache L3. WMI: `VMMonitorModeExtensions=True`, `SecondLevelAddressTranslationExtensions=True`, `VirtualizationFirmwareEnabled=False` (reconfirmado às 12:40, e a opção `VT` da BIOS lida como `0`); sem hipervisor ativo. `Hyper-Threading` ligado. VT-d é suportado pelo processador, mas seu estado no host não foi medido. |
+| Memória | **32 GiB** instalados (34.177.769.472 bytes): **4 × 8 GiB** A-DATA `DDR4 2666`, DDR4-2666 a 1,20 V, sem ECC, todos a 2666 MT/s configurados. SMBIOS: `ChannelA-DIMM1`, `ChannelA-DIMM2`, `ChannelB-DIMM1`, `ChannelB-DIMM2`; os quatro slots ocupados (máximo de 64 GiB, segundo a SMBIOS), **dual-channel**. Na primeira coleta só os dois módulos do canal A eram reconhecidos (16 GiB), por estarem mal encaixados; após o reencaixe, nenhum evento WHEA desde o boot. Ainda assim, rode teste de memória offline (memtest86+ do instalador do PVE) antes do uso contínuo. Sem overclock/XMP na linha de base. |
 | iGPU | Intel UHD Graphics 630 `8086:9bc8`, driver Windows `30.0.100.9805`, sem erro PnP. Usa memória compartilhada; a leitura WMI não representa VRAM dedicada. Candidata à saída de vídeo do host. |
 | GPU dedicada | NVIDIA GeForce RTX 3070 `10de:2484`, função de vídeo em `01:00.0`; áudio NVIDIA `10de:228b`. `nvidia-smi`: **8.192 MiB**, driver **610.88**, **44 °C** na leitura pontual. O campo WMI `AdapterRAM` não é confiável para essa capacidade. Subsistema PCI `1043:87BE`: fabricação **ASUS**, mapeado na base de IDs do OpenRGB como **ASUS KO RTX 3070 O8G Gaming (V1)**; confirmar pela etiqueta da placa. Estabilidade sob carga não verificada. |
 | Ethernet onboard | Intel I225-V `8086:15f3`, MAC **`D4:5D:64:B8:38:EA`** (usado no Wake-on-LAN), driver Windows `2.1.5.7`, conectada a **1 Gbit/s** na coleta. A porta é de classe 2,5 GbE; 2,5 Gbit/s não foram testados. |
 | Rede adicional | 2 × Realtek USB GbE `0bda:8153`, ambas com link de 1 Gbit/s; Wi-Fi USB TP-Link `2357:0120`, desconectado. Não usar Wi-Fi nem USB como caminho principal de gestão; validar USB como contingência. |
 | Outros dispositivos | Áudio onboard Realtek (ASUS especifica SupremeFX S1220A), áudio digital Intel/NVIDIA, Bluetooth Realtek 5.0, controlador USB Intel e hubs USB, monitores LG HDR WFHD e `S34C65xV`, teclado e mouses HID/Bluetooth. Dispositivos pareados e adaptadores virtuais não são placas físicas adicionais. |
 | Expansão da placa | ASUS documenta 2 slots M.2, 6 portas SATA e slots PCIe 3.0. Não apareceu SSD NVMe na coleta. Verificar no manual compartilhamento de portas SATA/M.2 antes de acrescentar SSD. |
-| Itens não aferidos | Modelo e potência da fonte, cooler e gabinete, RPM real, temperatura de CPU/placa/SSD, medição no consumo de tomada, presença/autonomia do nobreak e gestão fora de banda. Inventariar por inspeção antes do uso contínuo. |
+| Itens não aferidos | Modelo e potência da fonte, cooler e gabinete, temperatura dos SSDs sob carga (RPM e temperaturas em repouso estão nas [telas da BIOS](#fotos-bios)), medição no consumo de tomada, presença/autonomia do nobreak e gestão fora de banda. Inventariar por inspeção antes do uso contínuo. |
 
 ### SSDs e integridade
 
@@ -59,7 +64,8 @@ Com 16 GiB, as duas VMs cabem em configuração inicial conservadora; **32 GiB**
   atesta desgaste ou integridade NAND. SMART, horas de uso, temperaturas e
   erros não corrigidos não foram lidos: os provedores CIM negaram acesso.
 - O log Sistema registrou **um aviso `disk` ID 158** em 21/12/2026, às 09:30
-  locais. A comparação confirmou que os dois discos compartilham um `UniqueId`
+  locais, que se repetiu às 12:31 e às 12:35 na reanálise (um por boot): é o
+  efeito do `UniqueId` duplicado, não um erro de I/O. A comparação confirmou que os dois discos compartilham um `UniqueId`
   nas visões `Get-Disk` e `Get-PhysicalDisk`, mas nenhum grupo com serial
   duplicado foi observado em `Get-Disk`. A causa física não foi determinada.
   Não confiar no WWN/ID comum, no nome/modelo ou na ordem `0/1` ou `/dev/sdX`
@@ -122,8 +128,9 @@ O firmware instalado é **AMI/ASUS 0607**; o SMBIOS indica maio de 2020 e
 a ASUS lista a publicação em junho de 2020. A página do modelo lista
 **3401** (19/08/2026), com recomendação de atualizar **Intel ME para
 14.1.79.2540 antes** e disponibiliza `MEUpdateTool` `14.1.79.2540v5`.
-A versão efetivamente instalada do ME não foi confirmada; a presença do
-driver MEI não informa a versão do firmware. Revise as instruções oficiais e
+A versão instalada do ME, confirmada na tela `Main` (`ME FW Version`, fotos
+de 21/12/2026), é **14.0.33.1125**: aplique o ME
+14.1.79.2540 antes da BIOS 3401. Revise as instruções oficiais e
 eventuais pré-requisitos para sair da 0607 **antes de apagar o Windows**,
 depois de testar o backup, com alimentação estável. Não use firmware da
 variante Wi-Fi. Secure Boot aparece desligado no registro do Windows; o
@@ -157,12 +164,98 @@ Wake-on-LAN e o desligamento remoto. Resumo das decisões:
 No PVE 9, o IOMMU Intel vem ativo por padrão no kernel; não é preciso editar
 o GRUB para `intel_iommu=on`, apenas confirmar com `dmesg | grep -i DMAR`.
 
+<a id="estado-atual"></a>
+## Estado atual: virtualização e Wake-on-LAN
+
+Reanálise de 21/12/2026, 12:40 (UTC−3), após o boot das 12:35. As opções da
+BIOS foram lidas pela interface WMI da ASUS `root\WMI:ASUSManagement`,
+método **`GetOptionData`** (somente leitura), em sessão elevada. Os métodos
+`Set*` não foram chamados. Nomes de opção que a interface não reconhece
+retornam `ErrorCode=14`.
+
+| Item | Leitura | Estado | Ação |
+| --- | --- | --- | --- |
+| Versão da BIOS | `0607` (28/05/2020) | **Não atualizada** | Atualizar ME e BIOS 3401 **antes** de configurar; a atualização volta os padrões. |
+| VT-x (`Intel (VMX) Virtualization Technology`) | Opção `VT` = `0`; WMI `VirtualizationFirmwareEnabled=False`; sem hipervisor | **Desligado** | `Advanced` → `CPU Configuration` → **Enabled**. Sem isso, o Proxmox não roda VMs. |
+| VT-d | Opção não exposta pela WMI | Não verificado | Conferir no UEFI; no PVE, `dmesg \| grep -i DMAR`. |
+| Hyper-Threading | Opção `HyperThreading` = `1` | Ligado | Manter. |
+| Fast Boot | Opção `FastBoot` = `1` | **Ligado** | `Boot` → `Fast Boot` → **Disabled**. |
+| Restore AC Power Loss | Opção `StateAfterG3` = `1` | Provavelmente **Power Off** (padrão Intel/AMI: 0 = ligar, 1 = permanecer desligado; mapeamento não documentado pela ASUS) | `Advanced` → `APM Configuration` → **Power On**. |
+| ErP Ready | Opção não exposta pela WMI | **Não verificável pelo SO** | Conferir no UEFI: **Disabled**. |
+| Power On By PCI-E | Opção não exposta pela WMI | **Não verificável pelo SO** | Conferir no UEFI: **Enabled**. |
+| Primary Display | Opção `PrimaryDisplay` = `0` | Provavelmente `Auto` | Definir **IGFX** no UEFI. |
+| WoL no driver Windows (I225-V) | `Ativar com Magic Packet` = Habilitado; `Ativar com Magic Packet no S5` = Habilitado; `Despertar quando padrão coincide` = Habilitado; I225-V em `powercfg /devicequery wake_armed` | **Habilitado** | Vale só para o Windows atual. No Proxmox, armar com `ethtool -s <iface> wol g`. |
+| Inicialização Rápida do Windows | `HiberbootEnabled=0` | Desligada | Nada a fazer: o desligamento é completo (S5), como deve ser para WoL. |
+| Estados de energia | S3, hibernação e suspensão híbrida disponíveis; S0 Modern Standby indisponível | — | Compatível com WoL a partir de S3/S5. |
+| Pilha CMOS | VBAT bruto `200` (3,200 V); 3VCC 3,312 V; 3VSB 3,392 V | Saudável, igual à 1ª leitura | — |
+
+**Conclusão:** **a virtualização não está habilitada**, e as alterações não
+chegaram a ser salvas na BIOS (VT, Fast Boot e a versão 0607 não mudaram).
+O **Wake-on-LAN está pronto no Windows**, mas a parte da BIOS (`ErP Ready`
+desligado e `Power On By PCI-E` ligado) não pode ser confirmada pelo sistema
+operacional. Dois testes práticos fecham a dúvida:
+
+1. Desligue pelo Windows (`Iniciar` → `Desligar`) e veja se os LEDs da porta
+   de rede da placa continuam acesos. LED apagado indica ErP ativo ou WoL
+   desligado.
+2. De outra máquina na mesma rede, envie o pacote mágico para
+   `D4:5D:64:B8:38:EA` (comando PowerShell em
+   [bios-asus-z490-proxmox.md](bios-asus-z490-proxmox.md#wol)). A máquina
+   deve ligar.
+
+Siga o [tutorial da BIOS](bios-asus-z490-proxmox.md) e, ao final, salve com
+`F10` conferindo a lista de alterações exibida antes de confirmar.
+
+<a id="fotos-bios"></a>
+
+### Evidências das telas da BIOS (fotos de 21/12/2026)
+
+Fotos tiradas pelo usuário entre 11:23 e 12:08 (horário local), antes e
+depois do reencaixe da memória. Os valores foram transcritos das imagens.
+Alguns campos de lista aparecem desalinhados dos rótulos nas fotos, por isso
+os itens marcados com "conferir" devem ser confirmados na própria tela.
+
+| Tela | Campo | Valor na foto | Observação |
+| --- | --- | --- | --- |
+| EZ Mode | BIOS | 0607, CPU i5-10400 | Coincide com o SMBIOS. |
+| EZ Mode (relógio 01/01/2020 00:49) e Main (11:23) | Memória | 16384 MB; DIMM_A1/A2 A-DATA 8192 MB, DIMM_B1/B2 `N/A` | Antes do reencaixe: apenas 2 módulos detectados. |
+| EZ Mode (12:05) | Memória | **32768 MB**, 4 × A-DATA 8192 MB 2666 MHz | Depois do reencaixe; coincide com a leitura do Windows. |
+| EZ Mode (relógio 01/01/2020 00:49) | X.M.P. | **Enabled** – `XMP DDR4-2667 16-18-18-38-1.20V` | Ligado antes do reencaixe. |
+| EZ Mode (12:05) | X.M.P. | **Disabled** | Voltou ao padrão: indica `Load Defaults`/reset ou alteração não salva. |
+| EZ Mode | Relógio | Uma foto mostra **01/01/2020 00:49** | Data de fábrica: típico de reset de CMOS (jumper/pilha retirada ou falha de POST com a memória). A VBAT está em 3,20 V, então observe se a data persiste após acertá-la. |
+| EZ Mode (12:05) | Temperaturas | CPU 30 °C; placa-mãe 28 °C | Repouso no UEFI. |
+| EZ Mode | Ventoinhas | CPU FAN ~1527–1644 RPM; CHA1 ~755–792 RPM; VRM HS FAN ~617–623 RPM; CHA2, W_PUMP+ e CPU OPT `N/A` | Sem ventoinha nos conectores `N/A`. |
+| EZ Mode | Armazenamento | SSDs Lexar 480 GB nas portas **SATA6G_5 e SATA6G_6** | Mapeamento porta ↔ disco para a instalação do Proxmox. |
+| EZ Mode | Intel RST | **Off** (AHCI) | Correto para Proxmox/ZFS. |
+| EZ Mode (12:05) | Boot Priority | Vazio na captura | Conferir após conectar o pendrive do Proxmox. |
+| Ai Tweaker | Ai Overclock Tuner | Auto | Mantido; DRAM Frequency Auto. |
+| Ai Tweaker | ASUS MultiCore Enhancement | `Auto – Lets BIOS Optimize` (status Disabled) | O tutorial recomenda `Disabled – Enforce All limits` para servidor. |
+| Advanced → CPU Configuration (11:25) | Intel (VMX) Virtualization Technology | **Enabled** (conferir) | **Diverge** da leitura do SO às 12:40 (`VT=0`). |
+| Advanced → CPU Configuration (11:25) | Intel VT-x / SMX (informativos) | Supported / Not Supported | Capacidades do processador, não opções. |
+| Advanced → CPU Configuration (11:25) | SGX / Tcc Offset Time Window / Hardware Prefetcher / Adjacent Cache Line Prefetch | Disabled / Auto / Enabled / Enabled | Valores lidos com o desalinhamento de uma linha da foto. |
+| Advanced → CPU Configuration (11:25) | Active Processor Cores / Hyper-Threading / MonitorMWait | All / Enabled / Enabled | Adequado para Proxmox. |
+| Advanced → CPU Configuration (11:25) | CPU Signature / Microcode Revision | `0xA0653` / `CC` (0xCC) | Assinatura CPUID do Comet Lake e revisão de microcódigo carregada pela BIOS 0607. |
+| Main (11:23) | ME FW Version | **14.0.33.1125** | Atualizar para 14.1.79.2540 antes da BIOS 3401. |
+| Main (11:23) | Build Date / EC / LED EC1 / PCH Stepping | 05/29/2020 / `MBEC-CML-0315` / `AULA3-6K75-0203` / A0 | Inventário do firmware auxiliar. |
+| Extras | ASUS SP / Cooler score | SP 126 / 150 pts | Informativo. |
+
+**Interpretação da divergência do VMX:** a foto mostra VMX `Enabled` às 11:25,
+mas às 12:40 o Windows lê `VT=0` e `VirtualizationFirmwareEnabled=False`. Junto
+com o XMP, que passou de Enabled para Disabled, e a data de fábrica no relógio,
+o mais provável é que o reencaixe da memória tenha provocado reset/`Load
+Defaults` (ou que a sessão das 11:2x tenha saído sem `F10`). **Reaplique
+todos os ajustes do [tutorial](bios-asus-z490-proxmox.md)** depois do reencaixe,
+salve com `F10` e confirme com a
+[conferência pelo Windows](bios-asus-z490-proxmox.md#validacao) (`VT=1`,
+`VirtualizationFirmwareEnabled=True`) antes de formatar. Não reative o XMP
+antes do teste de memória com os 4 módulos (MemTest86 ou `memtester`).
+
 <a id="software"></a>
 ## Software ASUS no Windows e no Linux
 
 | Local | O que usar e o que evitar |
 | --- | --- |
-| Windows físico atual | Detectados AI Suite 3 **3.01.10**, Armoury Crate Lite Service **5.9.14**, AURA Service **3.07.54**, ASUS Framework Service **4.2.0.4**, ROG Live Service **3.4.12.0**, Sonic Studio Virtual Mixer e módulos AURA. A ASUS oferece AI Suite 3 (inclui System Information/EZ Update), Armoury Crate e Aura Creator para Windows x64, além de drivers da placa. São opcionais; para preparação do host, priorize a ferramenta oficial de ME e o método de BIOS indicado no manual. |
+| Windows físico atual | Detectados AI Suite 3 **3.01.10** e, após instalar o Armoury Crate em 21/12/2026, Armoury Crate **6.7.8.0**, AURA Service **3.11.12**, ASUS Framework Service **4.2.6.0**, ROG Live Service **3.7.8.0**, Aura SDK **3.08.02**, HALs AURA (placa, VGA, DRAM) e Sonic Studio Virtual Mixer. A ASUS oferece AI Suite 3 (inclui System Information/EZ Update), Armoury Crate e Aura Creator para Windows x64, além de drivers da placa. São opcionais; para preparação do host, priorize a ferramenta oficial de ME e o método de BIOS indicado no manual. |
 | Windows 11 convidado | Instalar drivers VirtIO assinados e QEMU Guest Agent. Se receber a RTX (ASUS KO), usar o driver NVIDIA compatível; o RGB da GPU pode ser controlado ali pelo Armoury Crate ou ASUS GPU Tweak III. Não instalar AI Suite, Fan Xpert, EZ Update, drivers de chipset/ME da placa ou Armoury Crate para gerenciar o host. Utilitário ASUS só se houver periférico ASUS repassado e explicitamente compatível com o aplicativo. |
 | Proxmox/Linux físico | Não foi confirmado pacote oficial ASUS de AI Suite, Armoury Crate ou Fan Xpert para Linux neste modelo. Ajustar ventoinhas pelo **Q-Fan do UEFI**. Para diagnóstico, usar `lm-sensors`/`sensors` e `smartmontools`; para firmware, usar o procedimento ASUS pelo UEFI (EZ Flash/FlashBack quando aplicável), não um utilitário de atualização Windows executado em VM ou Wine. `fwupdmgr get-devices` pode consultar suporte se já instalado; não presumir que o modelo esteja no LVFS. |
 | RHEL 10 convidado | Nenhum pacote ASUS necessário. Drivers VirtIO do sistema e `qemu-guest-agent`. Sensores da placa não aparecem por padrão na VM; coletar saúde física no host. |
@@ -185,6 +278,33 @@ firmware (normalmente arco-íris), e a BIOS decide se o RGB acende.
 **Antes de formatar**, anote no Armoury Crate o modo, a cor, a velocidade e
 o brilho de cada zona, ou exporte prints; não há exportação compatível com
 Linux.
+
+### Inventário do Armoury Crate (21/12/2026)
+
+Lido sem alterações em `C:\ProgramData\ASUS\ARMOURY CRATE Diagnosis\MBLedSDK\MBLedSDK.log`
+e `C:\Program Files (x86)\LightingService\LastProfile.xml`, após instalar o
+Armoury Crate **6.7.8.0** (AURA Service 3.11.12, MBLedSDK 3.00.40).
+
+| Dispositivo Aura | Zonas e LEDs detectados | Uso no OpenRGB |
+| --- | --- | --- |
+| `Mainboard` (ROG STRIX Z490-G GAMING) | 6 LEDs: `Back IO-1` a `Back IO-4` (tampa do I/O traseiro) e `RGB HEADER-1`/`RGB HEADER-2` (12 V, 4 pinos) | Zonas fixas do controlador `0B05:18F3`. |
+| `AddressableStrip` (ARGB 5 V, 3 pinos) | 2 canais (`argb_id` 0 e 1), **Gen1**, até **120 LEDs por canal**, limite total de 500 | Configure o tamanho real de cada fita/ventoinha no OpenRGB (`Resize zone`); o Armoury Crate não informa o número de LEDs conectados em fita Gen1. |
+| `Vga` (ASUS KO RTX 3070) | 14 LEDs endereçáveis (`Vga 1_1` a `Vga 1_14`) | Controle via I²C da GPU apenas onde estiver o driver NVIDIA. |
+| Memória | Nenhuma zona DRAM detectada | Confirma que os módulos A-DATA não têm RGB. |
+
+Perfil ativo (`LastProfile.xml`): o grupo sincronizado contém **só a GPU**,
+com os 14 LEDs em vermelho (`hue` 0, saturação 100 %). A placa-mãe e os
+conectores não fazem parte do grupo salvo, portanto seguem o efeito próprio
+do controlador. O `MBLedSDK` registra `PLCSupported: bios item not supported`
+e um
+`create MB HAL fail` transitório seguido de detecção normal da placa. O
+primeiro provavelmente indica que esta BIOS não expõe ao software o controle
+da iluminação com a máquina desligada; nesse caso, ajuste-o no UEFI.
+
+O AI Suite 3 continua instalado junto do Armoury Crate, e os dois podem
+disputar o controle de ventoinhas e sensores. Como a máquina será formatada,
+não é preciso corrigir, mas não use esse Windows para validar curvas de
+ventoinha.
 
 ### Opção A — OpenRGB no host Proxmox (recomendada para a placa)
 
@@ -295,13 +415,17 @@ passthrough físico limita migração e não substitui o console da iGPU.
   validar SMART dos dois SSDs. Se houver erro não corrigível ou indicativo
   de falha, proteger os dados e substituir o SSD antes de usá-lo no host.
 - [x] Pilha RTC medida: VBAT 3,20 V em 21/12/2026 (ver [firmware](#firmware)).
+- [x] Memória reencaixada: 4 × 8 GiB (32 GiB) reconhecidos em dual-channel,
+  sem WHEA desde o boot das 12:35 de 21/12/2026.
 - [ ] Registrar temperaturas, RPM, fonte e condições
-  de energia. Testar memória offline, sem erros, e estabilidade térmica com
+  de energia. Testar memória offline (32 GiB), sem erros, e estabilidade térmica com
   carga controlada em janela de manutenção; não testar carga antes do backup.
 - [ ] Anotar o efeito RGB atual do Armoury Crate (modo, cor, velocidade, brilho
   por zona) para recriá-lo depois (ver [RGB](#rgb)).
 - [ ] Avaliar atualização da ASUS, aplicar os [ajustes da BIOS](#bios) — em
-  especial **Intel Virtualization Technology (VT-x)**, hoje desligada — e confirmar VT-d se for usar passthrough. Validar boot em
+  especial **Intel Virtualization Technology (VT-x)**, ainda desligada na
+  reanálise das 12:40 ([estado atual](#estado-atual)), além de Fast Boot,
+  ErP, Power On By PCI-E e Restore AC Power Loss — e confirmar VT-d se for usar passthrough. Validar boot em
   UEFI, AHCI, console via iGPU e política de energia após queda. Evitar XMP/OC
   na linha de base; só habilitar religamento automático se adequado ao local.
 - [ ] Preparar imagens oficiais de PVE, RHEL, Windows e VirtIO, verificar
@@ -373,6 +497,13 @@ de firmware deve seguir o procedimento FlashBack ou suporte do fabricante.
 - Executado em sessão elevada (UAC aprovado): leitura do monitor de hardware
   via `Invoke-CimMethod -Namespace root\WMI -ClassName ASUSHW` com
   `asio_hw_fun21`, somente leitura, para VBAT, 3VCC, 3VSB e identificação do chip.
+- Reanálise (12:40): `Win32_PhysicalMemory`, `Win32_PhysicalMemoryArray`,
+  `Win32_Processor`, `Get-NetAdapterAdvancedProperty`, `powercfg /devicequery`,
+  `powercfg /a` e, em sessão elevada, `ASUSManagement.GetOptionData` e
+  `GetBootOrder` (somente leitura; nenhum método `Set*` ou `LoadDefaults`).
+- Fotos das telas da BIOS de 21/12/2026, 11:23–12:08, enviadas pelo usuário
+  (EZ Mode, Ai Tweaker, CPU Configuration, PCH-FW). Estão transcritas em
+  [evidências das telas](#fotos-bios); as imagens não foram versionadas.
 - Não executados: inspeção física, multímetro na pilha, autotestes SMART, testes
   offline de memória, testes de carga, boot Linux/PVE/VMs e restauração.
   Cada um permanece como etapa de aceite, não como resultado aprovado.

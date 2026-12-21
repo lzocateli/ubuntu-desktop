@@ -72,12 +72,74 @@ apagaria seus ajustes.
 1. **Ainda no Windows**, baixe na [página de BIOS da ASUS](https://www.asus.com/supportonly/rog%20strix%20z490-g%20gaming/helpdesk_bios/)
    o **Intel ME Update Tool 14.1.79.2540** e execute-o primeiro, como a ASUS
    orienta para sair da BIOS 0607. Sem ME atualizado, não aplique a 3401.
+   A versão instalada hoje é **14.0.33.1125** (`Main` → `ME FW Version`;
+   também em `Advanced` → `PCH-FW Configuration`); depois da atualização, a
+   mesma tela deve mostrar 14.1.79.2540.
+
+   > **Erro `Please check MEI Driver is installed.`** O zip da ASUS extrai
+   > para uma pasta com espaço no nome (`MEUpdateTool_14.1.79.2540v5 _T`).
+   > A ferramenta chama `FW\ver64.bat` e não consegue ler a versão por causa
+   > desse espaço, exibindo o aviso mesmo com o driver presente (nesta máquina,
+   > `Intel(R) Management Engine Interface #1` 2406.5.5.0, serviço `MEIx64`,
+   > status OK). Execute a cópia sem espaço: `E:\MEUpdateTool\MEUpdateTool.exe`
+   > ou `D:\ASUS-Z490-G\MEUpdateTool\MEUpdateTool.exe`. Diagnóstico de leitura,
+   > sem gravar nada, em terminal administrador dentro de `MEUpdateTool\FW`:
+   > `.\FWUpdLcl64.exe -FWVER` (atual 14.0.33.1125) e
+   > `.\FWUpdLcl64.exe -FWVER ME.bin` (pacote 14.1.79.2540).
 2. Baixe a BIOS **3401** do modelo **sem `(WI-FI)`**, confira o hash publicado
    e copie o arquivo `.CAP` para a raiz do pendrive FAT32.
 3. No UEFI: `Tool` → `ASUS EZ Flash 3 Utility` → `via Storage Device(s)` →
    selecione o pendrive e o arquivo → confirme.
-4. Não desligue nem reinicie durante a gravação. Use nobreak, se houver.
-5. Após o reinício, entre no UEFI e confirme em `Main` → `BIOS Information`
+
+**Arquivos já baixados (21/12/2026).** Estão no disco USB Ventoy, em
+`ASUS-Z490-G\` (a letra `E:` pode mudar conforme os USBs conectados), com SHA-256 conferido contra a API de suporte da ASUS:
+
+| Arquivo | SHA-256 |
+| --- | --- |
+| `ROG-STRIX-Z490-G-GAMING-ASUS-3401.zip` (BIOS 3401, 19/08/2026) | `18F88CCF19D411CB93418B2425226EBCFDD7161C12C623D6BC9B59746BD839C8` |
+| `BIOS-3401\ROG-STRIX-Z490-G-GAMING-ASUS-3401.CAP` (16 MiB, extraído) | `567202A753FC8B068B9B08E9D7D7D8F562BC0F314B80A1908B3D7F964A177402` |
+| `MEUpdateTool_14.1.79.2540v5_T.zip` (01/09/2026) | `75C5EFE983CFB0C4C9E75830B3E1D1287E0E6ADCF93D97194ACBAAAC15746BFE` |
+
+`MEUpdateTool.exe` e `BIOSRenamer.exe` estão assinados pela ASUSTeK, e
+`FWUpdLcl*.exe` pela Intel (Authenticode `Valid`).
+
+**Limitação do disco Ventoy:** a partição de dados do Ventoy é **exFAT**, e a
+ASUS exige **FAT32** para EZ Flash e USB BIOS FlashBack. A partição
+`VTOYEFI` (FAT, 32 MiB, cerca de 4 MiB livres) é o boot do Ventoy: não grave
+nada nela. Portanto:
+
+- **ME Update Tool:** pode ser executado direto de `E:` no Windows, ou copiado
+  antes para o disco local.
+- **BIOS 3401:** copie `ROG-STRIX-Z490-G-GAMING-ASUS-3401.CAP` para um
+  **pendrive separado formatado em FAT32** (MBR, qualquer tamanho até 32 GB é
+  o mais compatível). Não reformate o disco Ventoy em FAT32: isso apagaria as
+  ISOs e não comportaria arquivos acima de 4 GiB.
+- Se o EZ Flash listar o disco `E:` e abrir o `.CAP`, a gravação é aceitável,
+  mas não é suportada oficialmente; prefira o pendrive FAT32.
+- **FlashBack** (sem CPU/memória ou com BIOS corrompida): execute
+  `BIOSRenamer.exe` para gerar `SZ490G.CAP` e use também um pendrive FAT32.
+
+**Pendrive de firmware pronto (21/12/2026).** O SanDisk Cruzer Blade 8 GB
+(serial `20042103331B01525DF9`) foi apagado por completo e recriado com
+partição única **MBR/FAT32**, rótulo `ASUSBIOS` (cerca de 7,98 GB), dedicado
+apenas à atualização de BIOS e firmware. Conteúdo na raiz, com SHA-256 do
+`.CAP` conferido após a cópia:
+
+| Item | Uso |
+| --- | --- |
+| `ROG-STRIX-Z490-G-GAMING-ASUS-3401.CAP` | EZ Flash 3 (`Tool` → `ASUS EZ Flash 3 Utility`) |
+| `SZ490G.CAP` | USB BIOS FlashBack (mesmo conteúdo, nome exigido pelo botão) |
+| `BIOSRenamer.exe` | Regera o `SZ490G.CAP`, se necessário |
+| `MEUpdateTool\` e `.zip` | ME 14.1.79 no Windows, **antes** da BIOS |
+
+Uma cópia de segurança dos mesmos arquivos fica em `D:\ASUS-Z490-G\` (NTFS
+interno) até a formatação para o Proxmox. Para recriar o pendrive, formate-o em
+FAT32/MBR e copie de novo os itens acima a partir dessa cópia ou do site da ASUS.
+
+Durante e depois da gravação:
+
+1. Não desligue nem reinicie durante a gravação. Use nobreak, se houver.
+2. Após o reinício, entre no UEFI e confirme em `Main` → `BIOS Information`
    a versão **3401**.
 
 <a id="passo-2"></a>
@@ -308,6 +370,31 @@ Não exponha `8006/TCP` nem `22/TCP` à Internet; acesse por VPN.
 
 <a id="validacao"></a>
 ## Validação
+
+### Conferência pelo Windows, antes de formatar
+
+Em PowerShell **como administrador**, somente leitura (não chame métodos
+`Set*` nem `LoadDefaults` dessa classe):
+
+```powershell
+$m = Get-CimInstance -Namespace root\WMI -ClassName ASUSManagement | Select-Object -First 1
+foreach ($n in 'VT', 'FastBoot', 'StateAfterG3', 'HyperThreading', 'PrimaryDisplay') {
+    $r = Invoke-CimMethod -InputObject $m -MethodName GetOptionData -Arguments @{ OptionName = $n }
+    '{0,-15} erro={1} valor={2}' -f $n, $r.ErrorCode, $r.Value
+}
+(Get-CimInstance Win32_Processor).VirtualizationFirmwareEnabled
+(Get-CimInstance Win32_BIOS).SMBIOSBIOSVersion
+```
+
+Esperado após o tutorial: `VT` = 1, `FastBoot` = 0, `StateAfterG3` = 0
+(religa após queda; mapeamento Intel/AMI), `VirtualizationFirmwareEnabled`
+= `True` e BIOS `3401`. `ErP Ready` e `Power On By PCI-E` não são expostos
+por essa interface: confirme pelos LEDs da porta com a máquina desligada e
+com um pacote mágico. Ligar o Hyper-V ou a Segurança Baseada em
+Virtualização faz `VirtualizationFirmwareEnabled` aparecer como `False`
+mesmo com VT-x ativo; nesse caso, use a opção `VT`.
+
+### Checklist
 
 - [ ] `Main` mostra BIOS 3401; perfil `pve-base` salvo.
 - [ ] `vmx` presente, `/dev/kvm` existe, IOMMU (DMAR) ativo.
