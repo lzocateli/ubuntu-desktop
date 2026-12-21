@@ -6,7 +6,7 @@ setup() {
   RUNTIME="${BATS_TEST_TMPDIR}/development-shell.sh"
   HOME="${BATS_TEST_TMPDIR}/home"
   export HOME RUNTIME
-  unset DOTNET_ROOT SSL_CERT_DIR POSH_HAS_AZ POSH_HAS_ANSIBLE POSH_HAS_TERRAFORM
+  unset ANSIBLE_EDITOR DOTNET_ROOT SSL_CERT_DIR POSH_HAS_AZ POSH_HAS_ANSIBLE POSH_HAS_TERRAFORM
   mkdir -p "${HOME}"
   FUNCTION_DIR="$HOME/.local/lib/ubuntu-desktop"
   mkdir -p "$FUNCTION_DIR"
@@ -40,6 +40,18 @@ create_eza_stub() {
   printf '#!/usr/bin/env bash\nwhile [[ "$1" != -- ]]; do shift; done\nshift\nif (($#)); then printf "%%s\\n" "$@"; else printf "eza-color-auto\\n"; fi\n' >"${BATS_TEST_TMPDIR}/bin/eza"
   chmod +x "${BATS_TEST_TMPDIR}/bin/eza"
   export PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
+}
+
+@test "runtime define nano como editor do ansible-vault sem sobrescrever escolha do usuario" {
+  for shell in bash zsh; do
+    run "${shell}" -c '. "$RUNTIME"; printf "%s\n" "$ANSIBLE_EDITOR"'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "nano" ]
+
+    run env ANSIBLE_EDITOR=vim "${shell}" -c '. "$RUNTIME"; printf "%s\n" "$ANSIBLE_EDITOR"'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "vim" ]
+  done
 }
 
 @test "runtime prioriza .NET do usuario sem duplicar PATH ao recarregar" {

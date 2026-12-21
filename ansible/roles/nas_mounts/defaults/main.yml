@@ -1,0 +1,30 @@
+---
+# Compartilhamento SMB do TrueNAS montado sob demanda (systemd automount).
+# Desligado por padrao: habilite em host_vars do inventario privado.
+nas_mounts_enabled: false
+
+nas_mounts_server: nas.lzoca
+nas_mounts_share: lincoln
+nas_mounts_path: /mnt/nas-lincoln
+nas_mounts_credentials_file: /etc/samba/credentials-truenas
+nas_mounts_username: lincoln
+
+# Senha do usuario SMB. Defina no vault.yml externo (nunca no inventario).
+# Alternativa: deixe vazio e informe nas_mounts_op_reference
+# (ex.: op://Automation/truenas/user-lincoln) para ler pelo 1Password.
+nas_mounts_password: ''
+nas_mounts_op_reference: ''
+
+# Dono local dos arquivos montados; vazio usa o uid/gid de ubuntu_desktop_user.
+nas_mounts_uid: ''
+nas_mounts_gid: ''
+nas_mounts_smb_version: '3.0'
+# nofail + _netdev + x-systemd.automount: o boot nunca espera pelo NAS.
+nas_mounts_extra_options: file_mode=0600,dir_mode=0700,nosuid,nodev,noexec,_netdev,nofail,x-systemd.automount
+
+# Nome do favorito na barra lateral do Nautilus (GTK bookmarks); vazio nao cria.
+nas_mounts_bookmark_name: NAS Lincoln
+
+# Subpasta usada para disparar e validar a montagem; vazio valida so a raiz.
+nas_mounts_verify_subpath: TrendReports
+nas_mounts_verify: true

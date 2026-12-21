@@ -10,6 +10,8 @@
       tags: [base]
     - role: storage
       tags: [storage]
+    - role: nas_mounts
+      tags: [nas_mounts, storage]
     - role: flatpak_apps
       tags: [flatpak, applications]
     - role: nextcloud_client

@@ -60,6 +60,7 @@ bibliotecas e dependencias nao estao listados individualmente.
 | Senhas | 1Password Desktop e CLI em container | Desktop via APT; funcao e wrapper `op` usam imagem DevOps publica, sem instalar a CLI nativa |
 | Containers | Podman rootless e Podman Compose | Sem daemon root; imagens e dados ficam no home do usuario |
 | Armazenamento | Discos ext4 e cliente Nextcloud Desktop | Montagem persistente de `/mnt/kingston` pela role `storage` (UUID por maquina); sincronizacao em `/mnt/kingston/Nextcloud` |
+| NAS | Cliente CIFS (`cifs-utils`) | Compartilhamento SMB `//nas.lzoca/lincoln` em `/mnt/nas-lincoln` pela role opt-in `nas_mounts`, com automount do systemd ([detalhes](docs/automacao-ansible.md#compartilhamento-smb-do-nas)) |
 | VPN | WireGuard CLI e integracao grafica do NetworkManager; Mullvad Desktop e CLI | WireGuard pode ser configurado pelo GNOME Network Settings; Mullvad e instalado sem login nem conexao automatica |
 | Desenvolvimento | Git, OpenSSH Client, ZSH e tmux | O Ansible tambem configura Git e ZSH para o usuario |
 | SDKs e CLIs | DotnetScope 0.5.1, .NET SDK 10 (LTS), PowerShell, Azure CLI, Terraform, kubectl e GitHub CLI | [DotnetScope](https://github.com/lzocateli/DotnetScope) instala os SDKs em `~/.dotnet` com SHA-512 verificado; kubectl usa o repositorio `v1.34` por padrao |

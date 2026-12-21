@@ -11,6 +11,7 @@ base_packages:
   - gnupg
   - jq
   - libnss3-tools
+  - nano
   - openssh-client
   - openssl
   - python3-debian

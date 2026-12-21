@@ -1,0 +1,195 @@
+---
+- name: Validar declaracao do compartilhamento do NAS
+  ansible.builtin.assert:
+    that:
+      - nas_mounts_server | length > 0
+      - nas_mounts_share | length > 0
+      - nas_mounts_username | length > 0
+      - nas_mounts_path is match('^/(mnt|media)/[^/]+(/[^/]+)*$')
+      - nas_mounts_path | normpath == nas_mounts_path
+      - nas_mounts_credentials_file is match('^/etc/[^/]+(/[^/]+)*$')
+      - "'noexec' in nas_mounts_extra_options.split(',')"
+      - "'nofail' in nas_mounts_extra_options.split(',')"
+      - "'x-systemd.automount' in nas_mounts_extra_options.split(',')"
+      - (nas_mounts_password | length > 0) or (nas_mounts_op_reference is match('^op://'))
+    fail_msg: >-
+      Configure nas_mounts_server, nas_mounts_share, nas_mounts_username, um
+      nas_mounts_path dedicado em /mnt ou /media e as opcoes noexec, nofail e
+      x-systemd.automount. Defina a senha SMB em nas_mounts_password no vault.yml
+      externo ou informe nas_mounts_op_reference (op://<vault>/<item>/<campo>).
+
+- name: Validar token de servico do 1Password no controller
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.env', 'OP_SERVICE_ACCOUNT_TOKEN') | length > 0
+    fail_msg: Defina OP_SERVICE_ACCOUNT_TOKEN no ambiente do controller Ansible.
+  delegate_to: localhost
+  run_once: true
+  when:
+    - nas_mounts_password | length == 0
+    - not ansible_check_mode
+
+- name: Ler senha SMB do 1Password
+  ansible.builtin.command:
+    argv:
+      - "{{ ubuntu_desktop_home }}/.local/bin/op"
+      - read
+      - --no-newline
+      - "{{ nas_mounts_op_reference }}"
+  environment:
+    OP_SERVICE_ACCOUNT_TOKEN: "{{ lookup('ansible.builtin.env', 'OP_SERVICE_ACCOUNT_TOKEN') }}"
+  register: nas_mounts_op_password
+  changed_when: false
+  no_log: true
+  when:
+    - nas_mounts_password | length == 0
+    - not ansible_check_mode
+
+- name: Definir senha SMB efetiva
+  ansible.builtin.set_fact:
+    nas_mounts_effective_password: >-
+      {{ nas_mounts_password if nas_mounts_password | length > 0
+         else (nas_mounts_op_password.stdout | default('')) }}
+  no_log: true
+
+- name: Validar senha SMB obtida
+  ansible.builtin.assert:
+    that:
+      - nas_mounts_effective_password | length > 0
+      - "'\n' not in nas_mounts_effective_password"
+    fail_msg: A senha SMB esta vazia ou contem quebra de linha.
+  no_log: true
+  when: not ansible_check_mode or nas_mounts_password | length > 0
+
+- name: Consultar uid e gid do usuario da estacao
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ ubuntu_desktop_user }}"
+
+- name: Montar opcoes do compartilhamento
+  ansible.builtin.set_fact:
+    nas_mounts_options: >-
+      {{ ['credentials=' ~ nas_mounts_credentials_file,
+          'uid=' ~ (nas_mounts_uid | string if nas_mounts_uid | string | length > 0
+                    else ansible_facts.getent_passwd[ubuntu_desktop_user][1]),
+          'gid=' ~ (nas_mounts_gid | string if nas_mounts_gid | string | length > 0
+                    else ansible_facts.getent_passwd[ubuntu_desktop_user][2]),
+          'vers=' ~ nas_mounts_smb_version,
+          nas_mounts_extra_options] | join(',') }}
+
+- name: Instalar cliente CIFS
+  ansible.builtin.apt:
+    name: cifs-utils
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+
+- name: Criar diretorio do arquivo de credenciais
+  ansible.builtin.file:
+    path: "{{ nas_mounts_credentials_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  become: true
+
+- name: Gravar credenciais SMB protegidas
+  ansible.builtin.copy:
+    content: |
+      username={{ nas_mounts_username }}
+      password={{ nas_mounts_effective_password }}
+    dest: "{{ nas_mounts_credentials_file }}"
+    owner: root
+    group: root
+    mode: '0600'
+  become: true
+  no_log: true
+  diff: false
+  when: nas_mounts_effective_password | length > 0
+
+- name: Verificar se o ponto de montagem ja esta em uso
+  ansible.builtin.command:
+    argv: [findmnt, --noheadings, --mountpoint, "{{ nas_mounts_path }}"]
+  register: nas_mounts_mountpoint_in_use
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Com autofs ou CIFS ativo, dono e modo refletem o NAS, nao o diretorio local.
+- name: Criar ponto de montagem do NAS
+  ansible.builtin.file:
+    path: "{{ nas_mounts_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  become: true
+  when: nas_mounts_mountpoint_in_use.rc != 0
+
+- name: Registrar compartilhamento no fstab sem montar no boot
+  ansible.posix.mount:
+    src: "//{{ nas_mounts_server }}/{{ nas_mounts_share }}"
+    path: "{{ nas_mounts_path }}"
+    fstype: cifs
+    opts: "{{ nas_mounts_options }}"
+    dump: '0'
+    passno: '0'
+    state: present
+  become: true
+  register: nas_mounts_fstab
+  notify: Recarregar units de montagem do NAS
+
+- name: Aplicar novas units de montagem
+  ansible.builtin.meta: flush_handlers
+
+- name: Calcular nome da unit de automount
+  ansible.builtin.command:
+    argv: [systemd-escape, --path, --suffix=automount, "{{ nas_mounts_path }}"]
+  register: nas_mounts_automount_unit
+  changed_when: false
+  check_mode: false
+
+- name: Ativar automount do NAS
+  ansible.builtin.systemd_service:
+    name: "{{ nas_mounts_automount_unit.stdout }}"
+    state: started
+  become: true
+  when: not (ansible_check_mode and nas_mounts_fstab is changed)
+
+- name: Disparar montagem e validar subpasta do NAS
+  ansible.builtin.command:
+    argv: [stat, --format=%F, "{{ (nas_mounts_path ~ '/' ~ nas_mounts_verify_subpath) | regex_replace('/+$', '') }}"]
+  changed_when: false
+  when:
+    - nas_mounts_verify | bool
+    - not ansible_check_mode
+
+- name: Confirmar montagem CIFS ativa
+  ansible.builtin.command:
+    argv: [findmnt, --noheadings, --mountpoint, "{{ nas_mounts_path }}", --types, "cifs,smb3"]
+  changed_when: false
+  when:
+    - nas_mounts_verify | bool
+    - not ansible_check_mode
+
+- name: Criar diretorio de favoritos do GTK
+  ansible.builtin.file:
+    path: "{{ ubuntu_desktop_home }}/.config/gtk-3.0"
+    state: directory
+    owner: "{{ ubuntu_desktop_user }}"
+    group: "{{ ubuntu_desktop_user }}"
+    mode: '0755'
+  when: nas_mounts_bookmark_name | length > 0
+
+# Montagens do fstab em /mnt nao aparecem sozinhas no Nautilus.
+- name: Exibir o NAS na barra lateral do Nautilus
+  ansible.builtin.lineinfile:
+    path: "{{ ubuntu_desktop_home }}/.config/gtk-3.0/bookmarks"
+    regexp: "^file://{{ nas_mounts_path | urlencode | regex_escape }}( |$)"
+    line: "file://{{ nas_mounts_path | urlencode }} {{ nas_mounts_bookmark_name }}"
+    create: true
+    owner: "{{ ubuntu_desktop_user }}"
+    group: "{{ ubuntu_desktop_user }}"
+    mode: '0644'
+  when: nas_mounts_bookmark_name | length > 0

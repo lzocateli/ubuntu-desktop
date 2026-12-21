@@ -20,6 +20,7 @@
     - [Ferramentas de validacao do projeto](#ferramentas-de-validacao-do-projeto)
   - [SDKs .NET por usuario e global.json](#sdks-net-por-usuario-e-globaljson)
   - [Montagem persistente de disco](#montagem-persistente-de-disco)
+  - [Compartilhamento SMB do NAS](#compartilhamento-smb-do-nas)
   - [Cliente Nextcloud](#cliente-nextcloud)
   - [Chaves SSH e NuGet](#chaves-ssh-e-nuget)
   - [Ambiente Linux pelo 1Password](#ambiente-linux-pelo-1password)
@@ -296,6 +297,7 @@ de trabalho sem autorizacao.
 | `ansible/roles/preflight/` | Validacao de SO, arquitetura e usuario |
 | `ansible/roles/base/` | Pacotes Ubuntu e terminal |
 | `ansible/roles/storage/` | Discos de dados no fstab por UUID e montagem persistente |
+| `ansible/roles/nas_mounts/` | Compartilhamento SMB do NAS com credenciais protegidas e automount (opt-in) |
 | `ansible/roles/flatpak_apps/` | Flathub e aplicativos graficos |
 | `ansible/roles/nextcloud_client/` | Cliente Nextcloud e pasta de sincronizacao |
 | `ansible/roles/host_tools/` | Repositorios, DotnetScope, SDKs .NET, CLIs e Podman rootless |
@@ -406,6 +408,15 @@ conteudo salvo continua criptografado:
 ansible-vault edit "$SECRETS_DIR/vault.yml" \
   --vault-password-file "$SECRETS_DIR/vault-password"
 ```
+
+A role `terminal` (tag `dotnet_env`) exporta `ANSIBLE_EDITOR=nano` no runtime
+`~/.local/lib/ubuntu-desktop/development-shell.sh`, carregado por `.profile`,
+`.bashrc` e `.zshrc`. Assim, `ansible-vault create` e `ansible-vault edit` abrem
+o `nano` sem alterar o `EDITOR` global usado por Git ou `crontab`. Para usar outro
+editor, defina `terminal_ansible_editor` no inventario (valor vazio desativa o
+export) ou exporte `ANSIBLE_EDITOR` antes de abrir o shell. Confira com
+`ansible-config dump | grep '^EDITOR'`; o esperado e
+`EDITOR(env: ANSIBLE_EDITOR) = nano`.
 
 Para criptografar um YAML que ainda esteja em texto claro, proteja o arquivo com
 permissoes restritas antes e execute:
@@ -799,6 +810,80 @@ findmnt "$MOUNT_POINT"
 Se o GNOME ja montou o disco em `/media/...`, desmonte antes com
 `udisksctl unmount -b "$PART"`. Nao monte o mesmo volume em dois caminhos ao
 mesmo tempo.
+
+## Compartilhamento SMB do NAS
+
+A role `nas_mounts` (tags `nas_mounts` e `storage`) automatiza o processo
+"Montar o NAS no Linux" do script de pautas do blog: monta o compartilhamento
+`//nas.lzoca/lincoln` em `/mnt/nas-lincoln` via SMB 3. A role vem desligada por
+padrao (`nas_mounts_enabled: false`) e deve ser habilitada no `host_vars` da
+maquina:
+
+```yaml
+nas_mounts_enabled: true
+# Opcionais (padroes da role):
+# nas_mounts_server: nas.lzoca
+# nas_mounts_share: lincoln
+# nas_mounts_path: /mnt/nas-lincoln
+# nas_mounts_username: lincoln
+# nas_mounts_verify_subpath: TrendReports
+```
+
+SMB foi escolhido em vez de NFS porque o share `lincoln` so e exportado por SMB
+no TrueNAS, e o NFS exigiria alinhar UID/GID e liberar a rede da estacao.
+
+### Senha SMB
+
+A senha nunca fica no repositorio. A role aceita duas fontes, nesta ordem:
+
+1. `nas_mounts_password` no Vault externo (recomendado):
+
+   ```bash
+   SECRETS_DIR="$HOME/.microsoft/usersecrets/ansible"
+   ansible-vault edit "$SECRETS_DIR/vault.yml" \
+     --vault-password-file "$SECRETS_DIR/vault-password"
+   # adicionar: nas_mounts_password: '<senha SMB do usuario lincoln>'
+   ```
+
+2. `nas_mounts_op_reference` (ex.: `op://Automation/<item>/<campo>`), lida pelo
+   wrapper `op` do controller quando o Vault nao tem a senha. Exige
+   `OP_SERVICE_ACCOUNT_TOKEN` no ambiente.
+
+A senha e gravada em `/etc/samba/credentials-truenas` (root, `0600`), com
+`no_log` e sem diff; nunca aparece em argumentos de comando.
+
+### O que a role faz
+
+1. Instala `cifs-utils` e cria `/etc/samba` e o ponto de montagem (root, `0755`),
+   este ultimo apenas quando ainda nao ha autofs/CIFS montado ali.
+2. Calcula `uid`/`gid` do `ubuntu_desktop_user` via `getent`.
+3. Registra no `/etc/fstab` (`state: present`, sem montar no boot):
+
+   ```text
+   //nas.lzoca/lincoln /mnt/nas-lincoln cifs credentials=/etc/samba/credentials-truenas,uid=1000,gid=1000,vers=3.0,file_mode=0600,dir_mode=0700,nosuid,nodev,noexec,_netdev,nofail,x-systemd.automount 0 0
+   ```
+
+4. Executa `systemctl daemon-reload` e ativa `mnt-nas\x2dlincoln.automount`.
+5. Acessa `/mnt/nas-lincoln/TrendReports` e confirma a montagem com `findmnt`.
+6. Adiciona `file:///mnt/nas-lincoln NAS Lincoln` em
+   `~/.config/gtk-3.0/bookmarks`, para o NAS aparecer na barra lateral do
+   Nautilus (montagens do fstab em `/mnt` nao aparecem sozinhas). Ajuste o nome
+   com `nas_mounts_bookmark_name`; valor vazio nao cria o favorito.
+
+`nofail`, `_netdev` e `x-systemd.automount` garantem que o boot nunca trava se o
+NAS estiver fora do ar; o share so monta no primeiro acesso. A role nao desmonta,
+nao formata e nao remove entradas do fstab.
+
+```bash
+bash scripts/bash/run-ansible.sh \
+  --inventory ansible/inventories/private/carbon/hosts.yml \
+  --limit carbon --tags nas_mounts --dry-run
+```
+
+Sem `--dry-run`, o mesmo comando aplica a configuracao. O teste de contrato
+`ansible-playbook -i localhost, tests/ansible/nas-mounts.yml` valida padroes,
+permissoes, `no_log` e a linha de opcoes sem acessar o NAS. A role depende da
+collection `ansible.posix` (`ansible-galaxy collection install -r ansible/requirements.yml`).
 
 ## Cliente Nextcloud
 
@@ -1421,6 +1506,7 @@ Dados removidos nao possuem rollback automatico.
 | `preflight` | Validacoes do alvo |
 | `base` | Pacotes Ubuntu e terminal |
 | `storage` | Discos de dados de `storage_mounts` no fstab e montados |
+| `nas_mounts` | Compartilhamento SMB do NAS em `/mnt/nas-lincoln` (requer `nas_mounts_enabled`) |
 | `flatpak` | Flathub e aplicativos |
 | `nextcloud` | Cliente Nextcloud Desktop, pasta de sincronizacao e LibreOffice Writer/Calc |
 | `host_tools` | Podman rootless, SDKs e CLIs |

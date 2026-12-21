@@ -1,0 +1,7 @@
+---
+- name: Montar compartilhamento SMB do NAS
+  ansible.builtin.include_tasks:
+    file: cifs.yml
+    apply:
+      tags: [nas_mounts]
+  when: nas_mounts_enabled | bool
