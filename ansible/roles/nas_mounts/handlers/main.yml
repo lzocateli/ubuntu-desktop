@@ -1,0 +1,5 @@
+---
+- name: Recarregar units de montagem do NAS
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  become: true

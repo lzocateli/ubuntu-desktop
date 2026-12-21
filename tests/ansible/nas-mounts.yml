@@ -1,0 +1,58 @@
+---
+- name: Validar contrato da role nas_mounts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../../ansible/roles/nas_mounts/defaults/main.yml
+  tasks:
+    - name: Confirmar role desligada e sem senha por padrao
+      ansible.builtin.assert:
+        that:
+          - not nas_mounts_enabled | bool
+          - nas_mounts_password == ''
+          - nas_mounts_op_reference == ''
+          - nas_mounts_path == '/mnt/nas-lincoln'
+          - "'nofail' in nas_mounts_extra_options.split(',')"
+          - "'_netdev' in nas_mounts_extra_options.split(',')"
+          - "'noexec' in nas_mounts_extra_options.split(',')"
+          - "'x-systemd.automount' in nas_mounts_extra_options.split(',')"
+
+    - name: Carregar tasks da montagem CIFS
+      ansible.builtin.set_fact:
+        nas_mounts_test_tasks: "{{ lookup('file', '../../ansible/roles/nas_mounts/tasks/cifs.yml') | from_yaml }}"
+
+    - name: Confirmar fstab sem montagem bloqueante e credenciais protegidas
+      ansible.builtin.assert:
+        that:
+          - nas_mounts_test_fstab['ansible.posix.mount'].state == 'present'
+          - nas_mounts_test_fstab['ansible.posix.mount'].fstype == 'cifs'
+          - nas_mounts_test_credentials.no_log
+          - not nas_mounts_test_credentials.diff
+          - nas_mounts_test_credentials['ansible.builtin.copy'].mode == '0600'
+          - nas_mounts_test_credentials['ansible.builtin.copy'].owner == 'root'
+          - nas_mounts_test_op.no_log
+          - nas_mounts_test_tasks | map('string') | select('search', 'umount|mkfs') | list | length == 0
+          - nas_mounts_test_tasks | selectattr('ansible.builtin.command', 'defined') | map(attribute='ansible.builtin.command')
+            | map('string') | select('search', 'nas_mounts_password|nas_mounts_effective_password') | list | length == 0
+      vars:
+        nas_mounts_test_fstab: >-
+          {{ nas_mounts_test_tasks | selectattr('name', 'equalto', 'Registrar compartilhamento no fstab sem montar no boot') | first }}
+        nas_mounts_test_credentials: >-
+          {{ nas_mounts_test_tasks | selectattr('name', 'equalto', 'Gravar credenciais SMB protegidas') | first }}
+        nas_mounts_test_op: >-
+          {{ nas_mounts_test_tasks | selectattr('name', 'equalto', 'Ler senha SMB do 1Password') | first }}
+
+    - name: Exercitar composicao das opcoes do fstab
+      ansible.builtin.set_fact:
+        nas_mounts_test_options: >-
+          {{ ['credentials=' ~ nas_mounts_credentials_file, 'uid=1000', 'gid=1000',
+              'vers=' ~ nas_mounts_smb_version, nas_mounts_extra_options] | join(',') }}
+
+    - name: Confirmar opcoes equivalentes ao processo manual documentado
+      ansible.builtin.assert:
+        that:
+          - nas_mounts_test_options == nas_mounts_test_expected
+      vars:
+        nas_mounts_test_expected: >-
+          credentials=/etc/samba/credentials-truenas,uid=1000,gid=1000,vers=3.0,file_mode=0600,dir_mode=0700,nosuid,nodev,noexec,_netdev,nofail,x-systemd.automount
