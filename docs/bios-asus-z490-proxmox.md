@@ -335,10 +335,13 @@ Não encaminhe portas UDP de broadcast na Internet. Use uma destas opções:
 <a id="desligar"></a>
 ## Desligar e reiniciar remotamente
 
-Ao desligar o nó, o serviço `pve-guests` desliga as VMs primeiro. Para que
-seja limpo, instale e ative o **QEMU Guest Agent** nas duas VMs
-(`Options` → `QEMU Guest Agent` = Enabled) e configure `Start at boot` = Yes
-e a ordem/tempo em `Start/Shutdown order`.
+Ao desligar o nó, o serviço `pve-guests` desliga as VMs primeiro. O
+**QEMU Guest Agent** é recomendado para um desligamento mais confiável e
+integração com o host; instale-o dentro das VMs e habilite
+`Options` → `QEMU Guest Agent` = Enabled. Sem o agente, o Proxmox envia um
+evento ACPI de desligamento, cujo resultado depende do suporte e da
+configuração do sistema convidado. Configure também `Start at boot` = Yes e
+a ordem/tempo em `Start/Shutdown order`.
 
 | Meio | Desligar | Reiniciar |
 | --- | --- | --- |
@@ -394,11 +397,12 @@ foreach ($n in 'VT', 'FastBoot', 'StateAfterG3', 'HyperThreading', 'PrimaryDispl
 
 Esperado após o tutorial: `VT` = 1, `FastBoot` = 0, `StateAfterG3` = 0
 (religa após queda; mapeamento Intel/AMI), `VirtualizationFirmwareEnabled`
-= `True` e BIOS `3401`. `ErP Ready` e `Power On By PCI-E` não são expostos
-por essa interface: confirme pelos LEDs da porta com a máquina desligada e
-com um pacote mágico. Ligar o Hyper-V ou a Segurança Baseada em
-Virtualização faz `VirtualizationFirmwareEnabled` aparecer como `False`
-mesmo com VT-x ativo; nesse caso, use a opção `VT`.
+= `True` e BIOS `3401`. A Microsoft define `VirtualizationFirmwareEnabled`
+como verdadeiro quando o firmware habilitou as extensões de virtualização;
+se retornar `False`, confira a opção `VT` no UEFI e não descarte o resultado
+por ter Hyper-V ou Segurança Baseada em Virtualização ativos. `ErP Ready` e
+`Power On By PCI-E` não são expostos por essa interface: confirme pelos LEDs
+da porta com a máquina desligada e com um pacote mágico.
 
 ### Checklist
 
