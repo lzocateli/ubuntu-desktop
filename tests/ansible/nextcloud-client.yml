@@ -14,6 +14,7 @@
           - nextcloud_client_server_url == 'https://meudrive.lzoca/'
           - nextcloud_client_server_url.startswith('https://')
           - nextcloud_client_mount_point == '/mnt/kingston'
+          - nextcloud_client_require_mount | bool
           - nextcloud_client_sync_directory == '/mnt/kingston/Nextcloud'
           - nextcloud_client_sync_directory | dirname == nextcloud_client_mount_point
           - nextcloud_client_package == 'nextcloud-desktop'
@@ -42,6 +43,20 @@
           {{
             nextcloud_client_test_tasks
             | selectattr('name', 'equalto', 'Instalar cliente Nextcloud Desktop e editores locais')
+            | first
+          }}
+
+    - name: Conferir consulta de montagem opcional e somente leitura
+      ansible.builtin.assert:
+        that:
+          - nextcloud_client_test_mount.when == 'nextcloud_client_require_mount | bool'
+          - nextcloud_client_test_mount['ansible.builtin.command'].argv[0] == 'findmnt'
+          - not nextcloud_client_test_mount.changed_when
+      vars:
+        nextcloud_client_test_mount: >-
+          {{
+            nextcloud_client_test_tasks
+            | selectattr('name', 'equalto', 'Confirmar que o volume de sincronizacao ja esta montado')
             | first
           }}
 

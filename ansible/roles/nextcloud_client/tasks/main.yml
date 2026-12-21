@@ -8,10 +8,10 @@
       - nextcloud_client_sync_directory | dirname == nextcloud_client_mount_point
       - nextcloud_client_sync_directory != nextcloud_client_mount_point
     fail_msg: >-
-      Configure uma URL HTTPS, um ponto de montagem absoluto dedicado (ex.:
-      /mnt/kingston) e uma pasta de sincronizacao filha direta dele.
+      Configure uma URL HTTPS, um diretorio base absoluto dedicado (ex.:
+      /mnt/kingston ou o home do usuario) e uma pasta filha direta dele.
 
-- name: Confirmar que o disco Kingston ja esta montado
+- name: Confirmar que o volume de sincronizacao ja esta montado
   ansible.builtin.command:
     argv:
       - findmnt
@@ -22,6 +22,7 @@
       - "{{ nextcloud_client_mount_point }}"
   check_mode: false
   changed_when: false
+  when: nextcloud_client_require_mount | bool
 
 - name: Consultar estado da pasta de sincronizacao
   ansible.builtin.stat:
@@ -57,7 +58,7 @@
     state: present
   become: true
 
-- name: Preparar pasta de sincronizacao no disco Kingston
+- name: Preparar pasta de sincronizacao
   ansible.builtin.file:
     path: "{{ nextcloud_client_sync_directory }}"
     state: directory

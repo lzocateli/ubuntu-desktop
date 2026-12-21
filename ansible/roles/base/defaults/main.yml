@@ -1,7 +1,6 @@
 ---
 base_packages:
   - acl
-  - ansible-lint
   - bats
   - ca-certificates
   - curl

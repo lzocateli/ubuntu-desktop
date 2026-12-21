@@ -133,6 +133,14 @@
     - uvx
   become: true
 
+- name: Instalar ferramentas de validacao do projeto
+  ansible.builtin.include_tasks:
+    file: project-tools.yml
+    apply:
+      tags: [project_tools]
+  tags: [project_tools]
+  when: terminal_project_tools_enabled | bool
+
 - name: Instalar Oh My Posh
   ansible.builtin.get_url:
     url: "{{ terminal_oh_my_posh_url }}"

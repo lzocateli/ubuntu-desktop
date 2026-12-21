@@ -18,6 +18,15 @@ terminal_ssh_hosts: []
 terminal_ssh_config_path: "{{ ubuntu_desktop_home }}/.ssh/config"
 terminal_nuget_test_source: https://int.nugettest.org/
 terminal_uv_version: 0.8.22
+terminal_project_tools_enabled: true
+# Mesma versao do ansible-core instalada por scripts/bash/bootstrap-ansible.sh.
+terminal_project_tools_ansible_core_version: 2.22.1
+terminal_project_tools_python:
+  - {name: ansible-lint, version: 26.11.1}
+  - {name: molecule, version: 26.12.0}
+terminal_project_tools_powershell_modules:
+  - {name: Pester, version: 6.3.0}
+  - {name: PSScriptAnalyzer, version: 1.25.0}
 terminal_oh_my_posh_version: 26.23.4
 terminal_oh_my_posh_config_file: atomic.omp.json
 terminal_oh_my_posh_config_path: >-
