@@ -62,7 +62,7 @@ bibliotecas e dependencias nao estao listados individualmente.
 | Armazenamento | Discos ext4 e cliente Nextcloud Desktop | Montagem persistente de `/mnt/kingston` pela role `storage` (UUID por maquina); sincronizacao em `/mnt/kingston/Nextcloud` |
 | NAS | Cliente CIFS (`cifs-utils`) | Compartilhamento SMB `//nas.lzoca/lincoln` em `/mnt/nas-lincoln` pela role opt-in `nas_mounts`, com automount do systemd ([detalhes](docs/automacao-ansible.md#compartilhamento-smb-do-nas)) |
 | VPN | WireGuard CLI e integracao grafica do NetworkManager; Mullvad Desktop e CLI | WireGuard pode ser configurado pelo GNOME Network Settings; Mullvad e instalado sem login nem conexao automatica |
-| Desenvolvimento | Git, OpenSSH Client, ZSH e tmux | O Ansible tambem configura Git e ZSH para o usuario |
+| Desenvolvimento | Git, OpenSSH Client, ZSH e tmux | O Ansible tambem configura Git e ZSH para o usuario e liga os hooks `.githooks` dos clones em `~/projetos` (comando `git-enable-repo-hooks`, [detalhes](docs/automacao-ansible.md#hooks-dos-repositorios-em-projetos)) |
 | SDKs e CLIs | DotnetScope 0.5.1, .NET SDK 10 (LTS), PowerShell, Azure CLI, Terraform, kubectl e GitHub CLI | [DotnetScope](https://github.com/lzocateli/DotnetScope) instala os SDKs em `~/.dotnet` com SHA-512 verificado; kubectl usa o repositorio `v1.34` por padrao |
 | Terminal | uv, uvx, Oh My Posh com tema Atomic, Oh My Zsh com historico persistente e MesloLGM Nerd Font | Tema e historico configurados pela role Ansible `terminal` |
 | Copilot | GitHub Copilot CLI 1.0.91 | Binario standalone instalado no host |
