@@ -10,13 +10,15 @@ usage() {
     'Nao usa core.hooksPath global, que quebraria repositorios sem .githooks.' \
     '--root DIR   Pasta com os clones (um nivel; nao desce em subpastas).' \
     '--dry-run    Mostra o que seria ligado, sem gravar.' \
-    'Saida: uma linha por repositorio e o resumo "ligados=N ja=N outro=N sem-hooks=N".' \
+    'Avisa hook sem permissao de execucao: o Git o ignora (corrija no repositorio com' \
+    'git update-index --chmod=+x .githooks/<hook>).' \
+    'Saida: uma linha por repositorio e o resumo "ligados=N ja=N outro=N sem-hooks=N nao-exec=N".' \
     'Codigos: 0 sucesso, 2 uso invalido. Rode de novo depois de clonar um repositorio.'
 }
 
 main() {
   local root="${HOME}/projetos" dry_run=false repo current
-  local enabled=0 already=0 other=0 without=0
+  local enabled=0 already=0 other=0 without=0 not_exec=0 hook
   while (($#)); do
     case "$1" in
       --root)
@@ -39,6 +41,11 @@ main() {
       without=$((without + 1))
       continue
     fi
+    for hook in "$repo"/.githooks/*; do
+      [[ -f "$hook" && ! -x "$hook" && "${hook##*/}" != *.* ]] || continue
+      not_exec=$((not_exec + 1))
+      printf 'AVISO       %s nao e executavel; o Git o ignora\n' "${hook#"$root"/}"
+    done
     current=$(git -C "$repo" config --local --get core.hooksPath || true)
     if [[ "$current" == .githooks ]]; then
       already=$((already + 1))
@@ -56,7 +63,7 @@ main() {
       fi
     fi
   done
-  printf 'ligados=%d ja=%d outro=%d sem-hooks=%d\n' "$enabled" "$already" "$other" "$without"
+  printf 'ligados=%d ja=%d outro=%d sem-hooks=%d nao-exec=%d\n' "$enabled" "$already" "$other" "$without" "$not_exec"
 }
 
 main "$@"

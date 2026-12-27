@@ -518,13 +518,15 @@ comando `~/.local/bin/git-enable-repo-hooks` e o executa sobre `git_config_repo_
 - liga `core.hooksPath=.githooks` em cada clone direto da pasta que tenha `.githooks/`;
 - nao sobrescreve um `core.hooksPath` diferente ja configurado (so relata como `mantido`);
 - nao usa `core.hooksPath` global, que desligaria os hooks de repositorios sem `.githooks`;
+- avisa hook versionado sem permissao de execucao, que o Git ignora mesmo com o `hooksPath`
+  (corrija no repositorio: `git update-index --chmod=+x .githooks/<hook>`);
 - em check mode roda com `--dry-run`.
 
 Depois de clonar um repositorio novo, rode de novo:
 
 ```bash
 git-enable-repo-hooks --dry-run   # mostra o que seria ligado
-git-enable-repo-hooks             # liga; resumo: ligados=N ja=N outro=N sem-hooks=N
+git-enable-repo-hooks             # liga; resumo: ligados=N ja=N outro=N sem-hooks=N nao-exec=N
 ```
 
 Desligue com `git_config_repo_hooks_enabled: false`.

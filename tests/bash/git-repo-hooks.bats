@@ -19,6 +19,7 @@ make_repo() {
   if [[ "${2:-}" == hooks ]]; then
     mkdir -p "${ROOT}/$1/.githooks"
     printf '#!/bin/sh\nexit 0\n' >"${ROOT}/$1/.githooks/pre-commit"
+    chmod +x "${ROOT}/$1/.githooks/pre-commit"
   fi
 }
 
@@ -33,14 +34,14 @@ hooks_path() {
   [ "$(hooks_path ja-ligado)" = .githooks ]
   [ "$(hooks_path outro-path)" = .husky ]
   [ -z "$(hooks_path sem-hooks)" ]
-  [[ "$output" == *"ligados=1 ja=1 outro=1 sem-hooks=1"* ]]
+  [[ "$output" == *"ligados=1 ja=1 outro=1 sem-hooks=1 nao-exec=0"* ]]
 }
 
 @test "segunda execucao nao muda nada" {
   bash "${SCRIPT}" --root "${ROOT}" >/dev/null
   run bash "${SCRIPT}" --root "${ROOT}"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"ligados=0 ja=2 outro=1 sem-hooks=1"* ]]
+  [[ "$output" == *"ligados=0 ja=2 outro=1 sem-hooks=1 nao-exec=0"* ]]
 }
 
 @test "dry-run relata sem gravar" {
@@ -99,4 +100,12 @@ YAML
   run ansible-playbook -i localhost, --limit localhost "${BATS_TEST_TMPDIR}/play.yml"
   [ "$status" -eq 0 ]
   [[ "$output" == *"changed=0"* ]]
+}
+
+@test "avisa hook sem permissao de execucao" {
+  chmod -x "${ROOT}/com-hooks/.githooks/pre-commit"
+  run bash "${SCRIPT}" --root "${ROOT}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"AVISO"*"com-hooks/.githooks/pre-commit nao e executavel"* ]]
+  [[ "$output" == *"nao-exec=1"* ]]
 }
