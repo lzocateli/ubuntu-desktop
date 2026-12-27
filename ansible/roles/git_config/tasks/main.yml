@@ -166,3 +166,42 @@
         ('user.email ' ~ git_config_effective_user_email) in git_config_validation.stdout_lines
     fail_msg: O arquivo ~/.gitconfig nao corresponde a configuracao gerenciada.
   when: not ansible_check_mode
+
+- name: Criar ~/.local/bin para os comandos do usuario
+  ansible.builtin.file:
+    path: "{{ ubuntu_desktop_home }}/.local/bin"
+    state: directory
+    owner: "{{ ubuntu_desktop_user }}"
+    group: "{{ git_config_group }}"
+    mode: '0755'
+  when: git_config_repo_hooks_enabled | bool
+
+- name: Instalar o comando que liga os hooks dos repositorios
+  ansible.builtin.copy:
+    src: git-enable-repo-hooks.sh
+    dest: "{{ ubuntu_desktop_home }}/.local/bin/git-enable-repo-hooks"
+    owner: "{{ ubuntu_desktop_user }}"
+    group: "{{ git_config_group }}"
+    mode: '0755'
+    validate: /bin/bash -n %s
+  when: git_config_repo_hooks_enabled | bool
+
+- name: Consultar a pasta dos repositorios
+  ansible.builtin.stat:
+    path: "{{ git_config_repo_hooks_root }}"
+  register: git_config_repo_hooks_root_stat
+  when: git_config_repo_hooks_enabled | bool
+
+# Em check mode roda com --dry-run; "ligados=0" significa nada a mudar.
+- name: Ligar os hooks .githooks dos repositorios
+  ansible.builtin.command:
+    argv: >-
+      {{ ['bash', role_path ~ '/files/git-enable-repo-hooks.sh', '--root', git_config_repo_hooks_root]
+         + (['--dry-run'] if ansible_check_mode else []) }}
+  become: false
+  register: git_config_repo_hooks
+  changed_when: git_config_repo_hooks.stdout is not search('(?m)^ligados=0 ')
+  check_mode: false
+  when:
+    - git_config_repo_hooks_enabled | bool
+    - git_config_repo_hooks_root_stat.stat.isdir | default(false)

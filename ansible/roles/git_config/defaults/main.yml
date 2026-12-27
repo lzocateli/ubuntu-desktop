@@ -5,3 +5,7 @@ git_config_group: "{{ ubuntu_desktop_user }}"
 git_config_azure_devops_pat_enabled: false
 git_config_azure_devops_organization: ''
 git_config_azure_devops_username: ''
+# Liga core.hooksPath=.githooks nos clones de git_config_repo_hooks_root que tenham .githooks/
+# (pre-commit com Gitleaks). Instala o comando git-enable-repo-hooks para rodar depois de clonar.
+git_config_repo_hooks_enabled: true
+git_config_repo_hooks_root: "{{ ubuntu_desktop_home }}/projetos"

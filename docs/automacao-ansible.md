@@ -508,6 +508,29 @@ persistido pelo Ansible. Consulte [parametros e limites](README_gitconfig.md#cre
 Use `--tags git_config` para aplicar somente Git; `--tags terminal` permanece
 compativel e inclui a nova role. A role terminal deixou de gerenciar o arquivo.
 
+### Hooks dos repositorios em ~/projetos
+
+Varios repositorios trazem `.githooks/pre-commit` (Gitleaks no diff staged), mas o Git so usa a
+pasta quando `core.hooksPath=.githooks` esta configurado no clone. A role `git_config` instala o
+comando `~/.local/bin/git-enable-repo-hooks` e o executa sobre `git_config_repo_hooks_root`
+(padrao `~/projetos`):
+
+- liga `core.hooksPath=.githooks` em cada clone direto da pasta que tenha `.githooks/`;
+- nao sobrescreve um `core.hooksPath` diferente ja configurado (so relata como `mantido`);
+- nao usa `core.hooksPath` global, que desligaria os hooks de repositorios sem `.githooks`;
+- avisa hook versionado sem permissao de execucao, que o Git ignora mesmo com o `hooksPath`
+  (corrija no repositorio: `git update-index --chmod=+x .githooks/<hook>`);
+- em check mode roda com `--dry-run`.
+
+Depois de clonar um repositorio novo, rode de novo:
+
+```bash
+git-enable-repo-hooks --dry-run   # mostra o que seria ligado
+git-enable-repo-hooks             # liga; resumo: ligados=N ja=N outro=N sem-hooks=N nao-exec=N
+```
+
+Desligue com `git_config_repo_hooks_enabled: false`.
+
 Valide sem revelar credenciais:
 
 ```bash
@@ -1373,6 +1396,8 @@ Variaveis principais:
 | `git_config_user_name` / `git_config_user_email` | Variaveis legadas `terminal_git_*` ou vazias | Nova identidade; vazios preservam o arquivo existente |
 | `git_config_group` | Mesmo nome de `ubuntu_desktop_user` | Grupo dos arquivos Git do perfil |
 | `git_config_azure_devops_pat_enabled` | `false` | Habilita helper PAT restrito ao Azure DevOps |
+| `git_config_repo_hooks_enabled` | `true` | Instala `git-enable-repo-hooks` e liga `core.hooksPath=.githooks` nos clones |
+| `git_config_repo_hooks_root` | `~/projetos` | Pasta dos clones (um nivel) |
 | `git_config_azure_devops_organization` / `git_config_azure_devops_username` | Vazios | Obrigatorios quando o helper PAT esta habilitado |
 | `flatpak_apps_install_firefox` | `false` | Instala Firefox Flatpak |
 | `host_tools_install_1password` | `true` | Instala Desktop; CLI em container pela role terminal |
